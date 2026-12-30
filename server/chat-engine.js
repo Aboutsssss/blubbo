@@ -8,6 +8,7 @@ import {
 } from "./store.js";
 import { getSkillByName, listSkills, getSkill } from "./skills.js";
 import { registerPetBuilderTools } from "./pets.js";
+import { registerAppearanceTools } from "./appearance.js";
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
@@ -270,6 +271,7 @@ async function executeChatTurn({
   const generatedMedia = [];
   registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia });
   registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia });
+  registerAppearanceTools({ tools, toolRegistry, conv, settings, sendEvent, signal });
 
   const memFlags = memorySettings();
   const botUsesMemory = bot.useLongTermMemory !== false;

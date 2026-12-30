@@ -261,3 +261,9 @@ export async function gateNetwork({ conv, settings, sendEvent, signal, bot, url 
     bot
   });
 }
+
+// App-level writes (appearance, skins): "ask" mode prompts, "auto" and "full" allow.
+export async function gateAppWrite({ conv, settings, sendEvent, signal, bot, summary, kind = "app-write" }) {
+  const mode = normalizeMode(conv?.permissionMode, normalizeMode(settings?.defaultPermissionMode, "auto"));
+  return gate({ kind, summary, risky: false, mode, conversationId: conv?.id, sendEvent, signal, bot });
+}

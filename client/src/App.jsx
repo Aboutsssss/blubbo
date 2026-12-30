@@ -6,6 +6,7 @@ import SettingsView from "./components/SettingsView.jsx";
 import SettingsHub from "./components/SettingsHub.jsx";
 import FilesPage from "./components/FilesPage.jsx";
 import DesktopPet from "./components/DesktopPet.jsx";
+import { loadAppearance, updateAppearance, subscribeAppearance, resolveMode } from "./appearance.js";
 
 import { PanelRightClose, X } from "lucide-react";
 import { AppHeader, StatusBar } from "./components/Chrome.jsx";
@@ -86,9 +87,7 @@ export default function App() {
 
   const refreshBootstrap = useCallback(async () => {
     const data = await api.bootstrap();
-    setTheme(data.settings?.theme || "light");
     setSettings(data.settings || {});
-    document.documentElement.setAttribute("data-theme", data.settings?.theme || "light");
     setDataDir(data.dataDir || "");
     setModels(data.models || []);
     setBots(data.bots || []);
@@ -140,11 +139,16 @@ export default function App() {
   }, [searchQuery]);
 
   const handleToggleTheme = async () => {
-    const next = theme === "dark" ? "light" : "dark";
+    const next = resolveMode(theme) === "dark" ? "light" : "dark";
     setTheme(next);
-    document.documentElement.setAttribute("data-theme", next);
-    await api.updateSettings({ theme: next });
+    await updateAppearance({ mode: next });
   };
+
+  useEffect(() => {
+    const unsub = subscribeAppearance((st) => setTheme(st.resolved || "light"));
+    loadAppearance().catch(() => {});
+    return unsub;
+  }, []);
 
   const handleSelectBot = async (botId) => {
     if (streaming) {
@@ -442,6 +446,7 @@ export default function App() {
             setStreamingTools((prev) => [...prev, { ...tc, status: "running" }]);
           },
           onToolResult(tc) {
+            if (tc?.result?.appearanceChanged) loadAppearance().catch(() => {});
             setStreamingTools((prev) =>
               prev.map((item) => (item.id === tc.id ? { ...tc, status: "done" } : item))
             );

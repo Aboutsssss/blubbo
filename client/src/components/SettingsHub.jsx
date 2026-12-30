@@ -9,6 +9,7 @@ import { SearchPage, ChannelsPage, LogsPage } from "./workspace/Pages.jsx";
 import MemorySettings from "./MemorySettings.jsx";
 import PluginMarket from "./PluginMarket.jsx";
 import PetSettings from "./PetSettings.jsx";
+import AppearanceSettings from "./AppearanceSettings.jsx";
 
 const GROUPS = [
   { title: "账户偏好", items: [
@@ -61,7 +62,7 @@ export default function SettingsHub(props) {
           <div key={g.title} className="settings-hub-group">
             <div className="settings-hub-group-title">{g.title}</div>
             {g.items.map(([id, label]) => (
-              <button key={id} className={"settings-hub-item " + (tab === id ? "active" : "")} onClick={() => onChangeTab(id)}>{label}</button>
+              <button key={id} data-tab={id} className={"settings-hub-item " + (tab === id ? "active" : "")} onClick={() => onChangeTab(id)}>{label}</button>
             ))}
           </div>
         ))}
@@ -73,7 +74,7 @@ export default function SettingsHub(props) {
         ) : (
           <div className="settings-cards">
             {tab === "profile" && <ProfileCard localName={localName} onSaveName={onSaveName} />}
-            {tab === "appearance" && <AppearanceCard theme={theme} onToggleTheme={onToggleTheme} />}
+            {tab === "appearance" && <AppearanceSettings />}
             {tab === "shortcuts" && <ShortcutsCard />}
             {tab === "pet" && <PetSettings settings={settings} bots={bots} primaryBotId={props.primaryBotId} onSaveSettings={onSaveSettings} onOpenConversation={onOpenConversation} onChangeTab={onChangeTab} />}
             {tab === "browser" && <BrowserSettingsCard bots={bots} onBotSaved={props.onBotSaved} />}

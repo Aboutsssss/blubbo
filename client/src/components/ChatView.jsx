@@ -4,6 +4,7 @@ import BotAvatar from "./BotAvatar.jsx";
 import { UserAvatar } from "./BotAvatar.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
 import { useSlashMenu, SlashChips, renderSlashMessage } from "./SlashMenu.jsx";
+import { SkinCommandMenu, parseSkinCommand } from "./SkinCommandMenu.jsx";
 import { marked } from "marked";
 import {
   CheckCircle2,
@@ -231,6 +232,7 @@ export default function ChatView({
   const handleSend = () => {
     if (streaming) return;
     const text = input.trim();
+    if (parseSkinCommand(text)) return;
     if (!text && images.length === 0 && docs.length === 0) return;
     onSendMessage({ content: text, images, attachments: docs, mode: "chat", modelId: currentModel?.id });
     setInput("");
@@ -240,6 +242,7 @@ export default function ChatView({
   };
 
   const handleKeyDown = (e) => {
+    if (/^\s*\/skin/i.test(input)) { if (e.key === "Escape") setInput(""); return; }
     if (slash.onKeyDown(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -478,7 +481,8 @@ export default function ChatView({
             </div>
           )}
 
-          {slash.menu}
+          {/^\s*\/skin/i.test(input) ? null : slash.menu}
+          <SkinCommandMenu input={input} onDone={() => setInput("")} />
           <SlashChips text={input} onRemove={slash.removeChip} />
           {speechError && <div className="ws-error" role="status">{speechError}</div>}
           <div className="composer-line">

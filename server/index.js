@@ -45,6 +45,7 @@ import { registerWorkspaceRoutes, startScheduler } from "./workspace.js";
 import { registerLibraryRoutes } from "./library-routes.js";
 import { registerPetRoutes } from "./pet-routes.js";
 import { registerPetLibraryRoutes } from "./pets.js";
+import { registerAppearanceRoutes } from "./appearance.js";
 import { registerAgentRoutes } from "./agent-routes.js";
 
 const HOST = process.env.HOST || "127.0.0.1";
@@ -640,6 +641,7 @@ registerWorkspaceRoutes(app);
 registerLibraryRoutes(app);
 registerPetRoutes(app);
 registerPetLibraryRoutes(app);
+registerAppearanceRoutes(app);
 registerAgentRoutes(app);
 registerPluginMarketRoutes(app);
 registerProjectRoutes(app);

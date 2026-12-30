@@ -296,6 +296,19 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (userText.includes("外观测试") && tools.includes("set_appearance")) {
+          if (toolResultsAfterUser.length > 0) {
+            sendSseChunks(res, makeTextChunks(model, "外观已处理：" + String(toolResultsAfterUser[toolResultsAfterUser.length - 1].content || "").slice(0, 300)));
+            return;
+          }
+          if (userText.includes("创建皮肤")) {
+            sendSseChunks(res, makeToolCallChunks(model, [{ name: "create_skin", arguments: { skin: { name: "海洋", description: "测试皮肤", light: { accent: "#0e7490", background: "#f0f9fb", text: "#12303a" } }, apply: true } }]));
+          } else {
+            sendSseChunks(res, makeToolCallChunks(model, [{ name: "set_appearance", arguments: { skin: "classic", mode: "dark" } }]));
+          }
+          return;
+        }
+
         if (userText.includes("截屏测试") && tools.includes("computer_screenshot")) {
           sendSseChunks(res, makeToolCallChunks(model, [
             { name: "computer_screenshot", arguments: {} }
