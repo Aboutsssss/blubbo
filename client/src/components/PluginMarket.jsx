@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import WebSearchSettings from "./WebSearchSettings.jsx";
 import { Search, Plus, ChevronDown } from "lucide-react";
 
 const BUILDER_PROMPT = "请帮我创建一个 Blubbo 本地插件。先询问我想要的功能，然后在 data/plugins/<插件ID>/ 下生成 manifest.json 和 index.js。manifest.json 需要包含 id、name、version、description 和 entry。index.js 导出 register()，返回 tools 数组，每个工具包含 name、description、parameters 和 execute。完成后调用插件重新加载，或提醒我在插件页点击重新扫描。不要把密钥写进插件代码。";
@@ -14,6 +15,7 @@ export default function PluginMarket({ onOpenConversation, bots }) {
   const [error, setError] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [searchConfigOpen, setSearchConfigOpen] = useState(false);
   const [plugins, setPlugins] = useState([]);
   const [exportId, setExportId] = useState("");
   const fileRef = useRef(null);
@@ -118,6 +120,9 @@ export default function PluginMarket({ onOpenConversation, bots }) {
         <span>{item.description}</span>
         {item.unavailable && <em>{item.unavailable}</em>}
       </div>
+      {item.id === "web-search" && (
+        <button type="button" className="plugin-connect" aria-label="配置网页搜索" onClick={() => setSearchConfigOpen(true)}>配置</button>
+      )}
       {item.connected ? (
         <button type="button" className="plugin-connect connected" disabled={busy === item.id} onClick={() => disconnect(item)}>已连接</button>
       ) : (
@@ -161,6 +166,8 @@ export default function PluginMarket({ onOpenConversation, bots }) {
         </section>
       ))}
       {category !== "所有的" && filtered.length === 0 && null}
+
+      {searchConfigOpen && <WebSearchSettings onClose={() => setSearchConfigOpen(false)} />}
 
       {form && (
         <div className="plugin-dialog-backdrop" onClick={() => setForm(null)}>

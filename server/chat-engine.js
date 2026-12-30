@@ -240,7 +240,7 @@ async function executeChatTurn({
       displayName: pt.name,
       async run(args) {
         if (/fetch|http|web/i.test(pt.fullName)) {
-          const target = pt.pluginId === "web-search" && pt.name === "web_search" ? "DuckDuckGo 搜索：" + String(args?.query || "") : args?.url || pt.fullName;
+          const target = pt.pluginId === "web-search" && pt.name === "web_search" ? "网页搜索：" + String(args?.query || "") : args?.url || pt.fullName;
           const allowed = await gateNetwork({ conv, settings, sendEvent, signal, bot, url: target });
           if (!allowed) return { denied: true, error: "用户拒绝访问网络" };
         }

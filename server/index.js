@@ -1,4 +1,5 @@
 import { registerPluginMarketRoutes } from "./plugin-market.js";
+import { registerWebSearchSettingsRoutes } from "./web-search-settings.js";
 import express from "express";
 import { applyAvatarChange, avatarChangeError, removeAvatar, registerAvatarRoutes } from "./avatars.js";
 import { registerSlashRoutes } from "./slash.js";
@@ -28,6 +29,7 @@ import {
   getPrimaryBotId,
   migratePrimaryBotName,
   migrateWebSearch,
+  upgradeWebSearchPlugin,
   setPrimaryBotId
 } from "./store.js";
 import { deleteSkill, getSkill, importSkillMarkdown, listSkills, saveSkill } from "./skills.js";
@@ -243,7 +245,7 @@ app.post("/api/bots", (req, res) => {
     videoModelId: body.videoModelId || "",
     enabledSkillIds: Array.isArray(body.enabledSkillIds) ? body.enabledSkillIds : [],
     enabledMcpIds: Array.isArray(body.enabledMcpIds) ? body.enabledMcpIds : [],
-    enabledPluginIds: Array.isArray(body.enabledPluginIds) ? body.enabledPluginIds : ["web-search"],
+    enabledPluginIds: Array.isArray(body.enabledPluginIds) ? body.enabledPluginIds : ["web-search", "web-fetch"],
     temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
     maxSteps: typeof body.maxSteps === "number" ? body.maxSteps : 8,
     defaultProjectId: "",
@@ -645,6 +647,7 @@ registerPetLibraryRoutes(app);
 registerAppearanceRoutes(app);
 registerAgentRoutes(app);
 registerPluginMarketRoutes(app);
+registerWebSearchSettingsRoutes(app);
 registerProjectRoutes(app);
 registerAvatarRoutes(app);
 registerSlashRoutes(app);
@@ -670,6 +673,7 @@ if (fs.existsSync(PUBLIC_DIR)) {
 
 migratePrimaryBotName();
 migrateWebSearch();
+upgradeWebSearchPlugin();
 await loadPlugins();
 
 const scheduler = startScheduler();

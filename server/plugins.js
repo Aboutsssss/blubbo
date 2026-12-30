@@ -137,7 +137,7 @@ export async function executePluginTool(fullName, args, signal) {
   for (const plugin of loadedPlugins.values()) {
     const tool = plugin.tools.find((t) => t.fullName === fullName);
     if (tool) {
-      return await tool.execute(args || {}, { pluginId: plugin.id, pluginDir: plugin.dir, ...(signal ? { signal } : {}) });
+      return await tool.execute(args || {}, { pluginId: plugin.id, pluginDir: plugin.dir, ...(plugin.id === "web-search" ? { dataDir: DATA_DIR } : {}), ...(signal ? { signal } : {}) });
     }
   }
   throw new Error(`未找到插件工具: ${fullName}`);

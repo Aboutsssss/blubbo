@@ -96,7 +96,7 @@ kill "$(cat "$HOME/Blubbo/logs/blubbo.pid")"
 
 自定义插件放在 `data/plugins/<插件ID>/`，包含描述插件的 `manifest.json` 和导出 `register()` 的 `index.js`。可参考 `server/default-plugins/`，创建后在 **设置 → 插件** 中重新扫描。
 
-内置 `web-search`（网页搜索）提供 `web_search`，使用 DuckDuckGo 免费搜索网页，不需要 API Key。可先搜索网页，再用 `fetch_webpage` 读取搜索结果的详细内容。
+内置 `web-search`（网页搜索）提供 `web_search`，默认使用免费的 DuckDuckGo。可在 **设置 → 插件 → 网页搜索 → 配置** 中选择 Brave Search、Tavily 或 Exa，并填写 API Key。搜索后可用 `fetch_webpage` 读取搜索结果的详细内容。
 
 ### 常见问题
 
@@ -207,7 +207,7 @@ The frontend is prebuilt in `public/`. After changing `client/src/`, run `npm ru
 
 Custom plugins live in `data/plugins/<plugin-id>/` and contain a descriptive `manifest.json` and an `index.js` that exports `register()`. See `server/default-plugins/` for examples, then rescan under **设置 → 插件** (Settings → Plugins).
 
-The built-in `web-search` plugin provides `web_search`, a free DuckDuckGo search that requires no API key. First use web search, then use `fetch_webpage` to read a result.
+The built-in `web-search` plugin provides `web_search` and uses free DuckDuckGo search by default. Open **设置 → 插件 → 网页搜索 → 配置** to choose Brave Search, Tavily or Exa and enter an API key. Use `fetch_webpage` to read a result.
 
 ### FAQ
 

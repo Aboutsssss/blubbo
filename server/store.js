@@ -325,3 +325,32 @@ export function migrateWebSearch() {
     console.error("Skipping web search migration:", err.message);
   }
 }
+
+// Upgrade only the unchanged plugin files shipped with the previous release.
+export function upgradeWebSearchPlugin() {
+  const previous = {
+  "index.js": "d9ccb03c06f092810c6e81c2a9df6ec943cc2a335c4bd88cf9650805b5465bc7",
+  "manifest.json": "f1bf43cdaa419285fedba632fd4f9ef43645824c2749fd15517efe182404b814"
+};
+  const source = path.join(__dirname, "default-plugins", "web-search");
+  const target = path.join(DATA_DIR, "plugins", "web-search");
+  if (!fs.existsSync(target) || !fs.existsSync(source)) return;
+  try {
+    if (fs.lstatSync(target).isSymbolicLink()) return;
+    for (const [name, hash] of Object.entries(previous)) {
+      const file = path.join(target, name);
+      if (!fs.existsSync(file) || fs.lstatSync(file).isSymbolicLink()) continue;
+      const current = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+      if (current !== hash) continue;
+      const temp = file + "." + crypto.randomBytes(4).toString("hex") + ".tmp";
+      try {
+        fs.copyFileSync(path.join(source, name), temp);
+        fs.renameSync(temp, file);
+      } finally {
+        if (fs.existsSync(temp)) fs.rmSync(temp, { force: true });
+      }
+    }
+  } catch (err) {
+    console.error("Skipping web search plugin upgrade:", err.code || "unknown error");
+  }
+}
