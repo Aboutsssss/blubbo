@@ -47,10 +47,22 @@ try {
 
   let a = (await api("/appearance")).data;
   assert.equal(a.appearance.skin, "default");
-  assert.equal(a.skins.filter((s) => s.builtin).length, 5);
+  assert.deepEqual(a.skins.filter((s) => s.builtin).map((s) => s.id), ["default", "classic", "mono", "slate", "warm", "lavender"]);
+  const lavender = a.skins.find((s) => s.id === "lavender");
+  assert.equal(lavender.name, "淡紫 Interface");
+  assert.equal(lavender.light.accent, "#5756b1");
+  assert.equal(lavender.light.background, "#f5f7fb");
+  assert.ok(lavender.dark && lavender.dark.background !== lavender.light.background);
+  assert.ok(lavender.customCSS.includes("lavender"));
+  assert.ok(Buffer.byteLength(lavender.customCSS) <= 32768);
+  assert.equal(a.skins.find((s) => s.id === "default").customCSS, "");
+  const appliedLavender = (await api("/appearance", "PUT", { skin: "淡紫" })).data.appearance;
+  assert.equal(appliedLavender.skin, "lavender");
+  assert.equal(appliedLavender.accent, "");
+  await api("/appearance/reset", "POST");
   assert.equal(a.backgrounds.length, 6);
   for (const b of a.backgrounds) assert.ok(fs.existsSync(path.join(root, "client", "public", "backgrounds", b.file)), "missing " + b.file);
-  console.log("ok: defaults, 5 built-in skins, 6 backgrounds");
+  console.log("ok: defaults, 6 built-in skins including lavender, 6 backgrounds");
 
   const saved = await api("/appearance", "PUT", { accent: "#db2777", mode: "auto", density: "compact", fontSize: 125, uiMode: "simple", background: { type: "builtin", id: "forest", blur: 4, overlay: 60, scope: "app" } });
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
@@ -198,9 +210,29 @@ try {
   await page.getByRole("radio", { name: "简洁", exact: true }).click();
   await page.waitForTimeout(400);
   assert.equal(await page.locator('[data-nav="mcp"]').isVisible(), false);
+  await page.getByRole("radio", { name: "跟随皮肤", exact: true }).click();
+  await page.locator(".ap-skin-card[data-skin-id='lavender']").getByRole("button", { name: "应用", exact: true }).click();
+  await page.waitForTimeout(400);
+  for (const mode of ["light", "dark"]) {
+    await page.evaluate(async (mode) => {
+      await fetch("/api/appearance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
+      window.dispatchEvent(new Event("blubbo-appearance-changed"));
+    }, mode);
+    await page.waitForTimeout(400);
+    const actual = await page.evaluate(() => ({
+      skin: document.documentElement.getAttribute("data-skin"),
+      theme: document.documentElement.getAttribute("data-theme"),
+      accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+      css: Boolean(document.getElementById("blubbo-skin-css"))
+    }));
+    assert.deepEqual(actual, { skin: "lavender", theme: mode, accent: mode === "light" ? "#5756b1" : "#aaa5f0", css: true });
+  }
+  console.log("ok: lavender skin applies in light and dark with its indigo accent");
+
   await page.getByRole("button", { name: "恢复默认外观" }).click();
   await page.waitForTimeout(500);
   const reset = (await api("/appearance")).data.appearance;
+  assert.equal(await page.evaluate(() => Boolean(document.getElementById("blubbo-skin-css"))), false);
   assert.equal(reset.skin, "default");
   assert.equal(reset.accent, "");
   assert.equal(reset.uiMode, "advanced");
