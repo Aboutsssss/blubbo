@@ -87,7 +87,7 @@ const DEFAULT_BOTS = [
     defaultModelId: "model_openai_gpt4o",
     enabledSkillIds: ["structured-writing"],
     enabledMcpIds: [],
-    enabledPluginIds: ["time-calc", "web-fetch"],
+    enabledPluginIds: ["time-calc", "web-fetch", "web-search"],
     temperature: 0.7,
     maxSteps: 8,
     createdAt: new Date().toISOString(),
@@ -117,7 +117,7 @@ const DEFAULT_BOTS = [
     defaultModelId: "model_openai_gpt4o",
     enabledSkillIds: ["ecommerce-listing", "structured-writing"],
     enabledMcpIds: [],
-    enabledPluginIds: ["time-calc", "web-fetch"],
+    enabledPluginIds: ["time-calc", "web-fetch", "web-search"],
     temperature: 0.7,
     maxSteps: 8,
     createdAt: new Date().toISOString(),
@@ -260,4 +260,68 @@ export function migratePrimaryBotName() {
   }
   settings[marker] = true;
   saveSettings(settings);
+}
+
+// Install the new search plugin once and mount it on the primary bot.
+// Runs only once, preserving later user choices.
+export function migrateWebSearch() {
+  const marker = "webSearchMigratedV1";
+  const settingsFile = path.join(DATA_DIR, "settings.json");
+  const botsFile = path.join(DATA_DIR, "bots.json");
+  let settings, bots;
+  try {
+    settings = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, "utf8")) : structuredClone(DEFAULT_SETTINGS);
+    bots = fs.existsSync(botsFile) ? JSON.parse(fs.readFileSync(botsFile, "utf8")) : getBots();
+  } catch (err) {
+    console.error("Skipping web search migration: user data could not be read", err.message);
+    return;
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings) || !Array.isArray(bots)) {
+    console.error("Skipping web search migration: unexpected user data format");
+    return;
+  }
+  if (settings[marker]) return;
+
+  try {
+    const pluginsDir = path.join(DATA_DIR, "plugins");
+    const target = path.join(pluginsDir, "web-search");
+    if (!fs.existsSync(target)) {
+      const source = path.join(__dirname, "default-plugins", "web-search");
+      if (!fs.existsSync(source)) throw new Error("找不到内置网页搜索插件");
+      ensureDir(pluginsDir);
+      const staging = path.join(DATA_DIR, ".web-search-install-" + crypto.randomBytes(4).toString("hex"));
+      try {
+        fs.cpSync(source, staging, { recursive: true });
+        fs.renameSync(staging, target);
+      } finally {
+        if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+      }
+    }
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(path.join(target, "manifest.json"), "utf8"));
+    } catch {
+      manifest = null;
+    }
+    if (manifest && (manifest.id || "web-search") === "web-search") {
+      const find = (id) => bots.find((b) => b && b.id === id);
+      let primary;
+      if (settings.primaryBotId !== null) {
+        primary = find(settings.primaryBotId);
+        if (!primary && !settings.primaryBotId) primary = find(settings.defaultBotId);
+        if (!primary) primary = bots[0];
+      }
+      if (primary && (primary.enabledPluginIds === undefined || Array.isArray(primary.enabledPluginIds))) {
+        const ids = primary.enabledPluginIds || [];
+        if (!ids.includes("web-search")) {
+          primary.enabledPluginIds = [...ids, "web-search"];
+          saveBots(bots);
+        }
+      }
+    }
+    settings[marker] = true;
+    saveSettings(settings);
+  } catch (err) {
+    console.error("Skipping web search migration:", err.message);
+  }
 }

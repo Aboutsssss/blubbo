@@ -27,6 +27,7 @@ import {
   getBotPreviews,
   getPrimaryBotId,
   migratePrimaryBotName,
+  migrateWebSearch,
   setPrimaryBotId
 } from "./store.js";
 import { deleteSkill, getSkill, importSkillMarkdown, listSkills, saveSkill } from "./skills.js";
@@ -242,7 +243,7 @@ app.post("/api/bots", (req, res) => {
     videoModelId: body.videoModelId || "",
     enabledSkillIds: Array.isArray(body.enabledSkillIds) ? body.enabledSkillIds : [],
     enabledMcpIds: Array.isArray(body.enabledMcpIds) ? body.enabledMcpIds : [],
-    enabledPluginIds: Array.isArray(body.enabledPluginIds) ? body.enabledPluginIds : [],
+    enabledPluginIds: Array.isArray(body.enabledPluginIds) ? body.enabledPluginIds : ["web-search"],
     temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
     maxSteps: typeof body.maxSteps === "number" ? body.maxSteps : 8,
     defaultProjectId: "",
@@ -668,6 +669,7 @@ if (fs.existsSync(PUBLIC_DIR)) {
 }
 
 migratePrimaryBotName();
+migrateWebSearch();
 await loadPlugins();
 
 const scheduler = startScheduler();

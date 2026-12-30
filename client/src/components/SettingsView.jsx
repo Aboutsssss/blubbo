@@ -77,7 +77,7 @@ export default function SettingsView({
     defaultModelId: models[0]?.id || "",
     enabledSkillIds: [],
     enabledMcpIds: [],
-    enabledPluginIds: [],
+    enabledPluginIds: ["web-search"],
     temperature: 0.7,
     maxSteps: 8
   };

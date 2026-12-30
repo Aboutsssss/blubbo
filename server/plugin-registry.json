@@ -337,6 +337,16 @@
       "kind": "builtin",
       "pluginId": "web-fetch",
       "fields": []
+    },
+    {
+      "id": "web-search",
+      "name": "网页搜索",
+      "category": "Apps",
+      "description": "内置插件：用 DuckDuckGo 搜索网页，免费、不需要 Key。",
+      "icon": "🔍",
+      "kind": "builtin",
+      "pluginId": "web-search",
+      "fields": []
     }
   ]
 }

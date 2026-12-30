@@ -1,0 +1,8 @@
+{
+  "id": "web-search",
+  "name": "网页搜索",
+  "version": "1.0.0",
+  "author": "Agent Studio",
+  "description": "内置插件：用 DuckDuckGo 搜索网页，免费、不需要 Key。",
+  "entry": "index.js"
+}
