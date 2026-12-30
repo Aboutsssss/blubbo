@@ -90,6 +90,15 @@ export function seedDefaultSkills() {
     const p = path.join(SKILLS_DIR, d, "SKILL.md");
     return fs.existsSync(p);
   });
+  const builderDir = path.join(SKILLS_DIR, "plugin-builder");
+  if (!fs.existsSync(path.join(builderDir, "SKILL.md"))) {
+    saveSkill({
+      id: "plugin-builder",
+      name: "plugin-builder",
+      description: "创建 Blubbo 本地插件，生成 manifest.json 和 index.js 并放到 data/plugins。",
+      instructions: "# 创建插件\n\n1. 确认插件要提供的工具、名称和插件 ID。ID 只能包含字母、数字、下划线和短横线。\n2. 在 Blubbo 的 data/plugins/<插件ID>/ 目录创建 manifest.json 和 index.js。manifest.json 包含 id、name、version、description 和 entry。index.js 导出 register()，返回 tools 数组，每个工具包含 name、description、parameters 和 execute。\n3. 不要把密钥写进插件代码。\n4. 写好后提醒用户在插件页重新扫描。"
+    });
+  }
   if (existing.length === 0) {
     for (const sk of DEFAULT_SKILLS) {
       saveSkill(sk);

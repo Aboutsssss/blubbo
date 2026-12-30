@@ -76,6 +76,9 @@ function ToolCallCard({ tool }) {
                   ? tool.result
                   : JSON.stringify(tool.result ?? null, null, 2)}
               </pre>
+              {tool.result && typeof tool.result === "object" && tool.result.screenshotUrl && (
+                <img className="computer-shot" src={tool.result.screenshotUrl} alt="屏幕截图" />
+              )}
             </div>
           )}
         </div>
@@ -111,6 +114,15 @@ export default function ChatView({
   onBotSaved
 }) {
   const [input, setInput] = useState("");
+  useEffect(() => {
+    const id = conversation?.id;
+    if (!id) return;
+    const draft = sessionStorage.getItem("blubbo-draft-" + id);
+    if (draft) {
+      sessionStorage.removeItem("blubbo-draft-" + id);
+      setInput(draft);
+    }
+  }, [conversation?.id]);
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState("");
   const recognitionRef = useRef(null);
@@ -429,6 +441,12 @@ export default function ChatView({
             readFilesAsImages(e.dataTransfer.files);
           }}
         >
+            {streaming && settings?.computerControlEnabled === true && (
+              <div className="computer-stop-row">
+                <button type="button" className="computer-stop" onClick={() => { fetch("/api/computer/stop", { method: "POST" }).catch(() => {}); onStopStreaming?.(); }}>紧急停止 (Esc)</button>
+                <span>电脑操控会控制真实的鼠标和键盘</span>
+              </div>
+            )}
           {(conversation?.workspacePath || (!conversation && currentProjectId)) && (
             <div className="composer-docs"><span className="composer-doc-chip" title={conversation?.workspacePath || projects.find((p) => p.id === currentProjectId)?.folderPath || ""}><Folder size={12} />{projects.find((p) => p.id === currentProjectId)?.name || (conversation?.workspacePath || "").split(/[\\/]/).filter(Boolean).pop() || conversation?.workspacePath}<button type="button" aria-label="移除工作区" disabled={streaming} onClick={async () => { try { if (currentProjectId) await onSelectProject(null); else await onConversationPatch?.({ workspacePath: "" }); } catch (e) { window.alert(e.message); } }}>×</button></span></div>
           )}

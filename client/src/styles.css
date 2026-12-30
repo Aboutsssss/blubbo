@@ -2126,3 +2126,80 @@ details > summary { cursor:pointer; }
   cursor: pointer;
 }
 .slash-enable:hover { background: var(--bg-hover); }
+
+/* Plush avatars */
+.round-avatar.plush-avatar { filter: none; }
+.blob-avatar:has(.plush-avatar) { overflow: visible; }
+
+/* Memory settings */
+.memory-page { padding: 22px 26px 28px; max-width: 860px; }
+.memory-page h2 { margin: 0 0 4px; font-size: 22px; font-weight: 650; }
+.memory-sub { margin: 0 0 18px; color: var(--text-muted); font-size: 13px; }
+.memory-section-title { margin: 22px 0 8px; font-size: 15px; font-weight: 650; }
+.memory-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.memory-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border); }
+.memory-card .memory-row:first-child { border-top: 0; }
+.memory-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.memory-row-text strong { font-size: 14px; font-weight: 600; }
+.memory-row-text small { color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
+.memory-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--bg-hover); display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); flex-shrink: 0; }
+.memory-empty { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.memory-danger { color: #d14343; }
+.memory-switch.on { background: #e07a4a; }
+.memory-manager { display: flex; flex-direction: column; gap: 10px; }
+.memory-manager-head { display: flex; justify-content: space-between; align-items: center; }
+.memory-add { display: flex; flex-direction: column; gap: 8px; }
+.memory-add-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.memory-entry { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--bg-card); }
+.memory-entry-text { white-space: pre-wrap; font-size: 13.5px; }
+.memory-entry-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.memory-entry-actions span { margin-right: auto; color: var(--text-muted); font-size: 12px; }
+.memory-empty-inline { color: var(--text-muted); font-size: 13px; padding: 8px 2px; }
+.memory-error { color: #c0392b; font-size: 13px; }
+.bsp-memory-toggle { margin-top: 8px; }
+
+.computer-settings h2 { margin: 0 0 6px; font-size: 20px; }
+.computer-stop {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid #d9d9d6; background: #fff; color: #b42318;
+  border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+}
+.computer-stop:hover { background: #f4f4f2; }
+.computer-shot { display: block; max-width: 100%; max-height: 320px; margin-top: 8px; border: 1px solid #e3e3e0; border-radius: 8px; }
+.computer-stop-row { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 12px; color: #777; }
+
+.plugin-market { padding: 4px 2px 24px; color: #2b2b2b; }
+.plugin-market h2 { margin: 0 0 4px; font-size: 22px; }
+.plugin-market-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.plugin-market-head p { margin: 0; color: #777; font-size: 13px; }
+.plugin-market-actions { display: flex; align-items: center; gap: 10px; }
+.plugin-connected-count { font-size: 13px; color: #555; }
+.plugin-add-wrap { position: relative; }
+.plugin-add-btn, .plugin-connect, .plugin-dialog button, .plugin-dialog a.primary {
+  border: 1px solid #dddcd8; background: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; color: #222; text-decoration: none; font-size: 13px;
+}
+.plugin-add-menu { position: absolute; right: 0; top: 36px; width: 250px; background: #fff; border: 1px solid #e4e3df; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.08); z-index: 5; padding: 6px; }
+.plugin-add-menu button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; background: transparent; padding: 8px; border-radius: 8px; cursor: pointer; text-align: left; }
+.plugin-add-menu button:hover { background: #f4f4f2; }
+.plugin-add-menu small { color: #777; font-size: 12px; }
+.plugin-market-search { display: flex; align-items: center; gap: 8px; margin: 16px 0 10px; border: 1px solid #e3e2de; background: #fff; border-radius: 10px; padding: 8px 10px; }
+.plugin-market-search input { border: 0; outline: none; width: 100%; background: transparent; }
+.plugin-market-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.plugin-market-chips button { border: 1px solid #e3e2de; background: #fff; border-radius: 999px; padding: 5px 12px; cursor: pointer; color: #444; }
+.plugin-market-chips button.active { background: #ececea; color: #111; }
+.plugin-market-section h3 { font-size: 14px; margin: 16px 0 8px; }
+.plugin-market-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.plugin-market-card { display: flex; align-items: center; gap: 10px; border: 1px solid #e6e5e1; background: #fff; border-radius: 12px; padding: 10px 12px; }
+.plugin-market-icon { width: 36px; height: 36px; border-radius: 9px; background: #f3f3f1; display: grid; place-items: center; font-size: 18px; flex: none; }
+.plugin-market-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.plugin-market-meta span { color: #777; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plugin-market-meta em { color: #a15c00; font-size: 11px; font-style: normal; }
+.plugin-connect.connected { background: #f3f3f1; }
+.plugin-market-error { color: #b42318; margin: 8px 0; }
+.plugin-dialog-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: grid; place-items: center; z-index: 80; }
+.plugin-dialog { width: min(440px, calc(100vw - 32px)); background: #fff; border-radius: 12px; padding: 18px; border: 1px solid #e4e3df; }
+.plugin-dialog label { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; }
+.plugin-dialog input, .plugin-dialog select { border: 1px solid #dddcd8; border-radius: 8px; padding: 7px 8px; }
+.plugin-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.plugin-dialog .primary, .plugin-dialog a.primary { background: #2f2f2f; color: #fff; border-color: #2f2f2f; }
+.plugin-drop { width: 100%; min-height: 88px; border: 1px dashed #cfcfca; background: #fafaf8; border-radius: 10px; }

@@ -5,7 +5,9 @@ import { ProfileAvatarUpload } from "./AvatarUpload.jsx";
 import { UserAvatar } from "./BotAvatar.jsx";
 import SettingsView from "./SettingsView.jsx";
 import UsagePage from "./workspace/Usage.jsx";
-import { SearchPage, MemoryPage, ChannelsPage, LogsPage } from "./workspace/Pages.jsx";
+import { SearchPage, ChannelsPage, LogsPage } from "./workspace/Pages.jsx";
+import MemorySettings from "./MemorySettings.jsx";
+import PluginMarket from "./PluginMarket.jsx";
 
 const GROUPS = [
   { title: "账户偏好", items: [
@@ -13,7 +15,8 @@ const GROUPS = [
     ["appearance", "外观"],
     ["shortcuts", "快捷键"],
     ["pet", "桌宠"],
-    ["browser", "本地浏览器"]
+    ["browser", "本地浏览器"],
+    ["computer", "电脑操控"]
   ]},
   { title: "管理", items: [
     ["models", "模型"],
@@ -35,7 +38,7 @@ const GROUPS = [
   ]}
 ];
 
-const EMBEDDED = new Set(["models", "bots", "skills", "mcp", "plugins", "general"]);
+const EMBEDDED = new Set(["models", "bots", "skills", "mcp", "general"]);
 
 export default function SettingsHub(props) {
   const { tab, onChangeTab, settings, onSaveSettings, theme, onToggleTheme, localName, onSaveName, models, bots, onOpenConversation } = props;
@@ -73,12 +76,14 @@ export default function SettingsHub(props) {
             {tab === "shortcuts" && <ShortcutsCard />}
             {tab === "pet" && <PetCard settings={settings} bots={bots} primaryBotId={props.primaryBotId} onSaveSettings={onSaveSettings} />}
             {tab === "browser" && <BrowserSettingsCard bots={bots} onBotSaved={props.onBotSaved} />}
+            {tab === "computer" && <ComputerControlCard settings={settings} onSaveSettings={onSaveSettings} />}
             {tab === "backup" && <BackupCard />}
             {tab === "help" && <HelpCard />}
             {tab === "about" && <AboutCard />}
             {tab === "defaults" && null}
             {tab === "search" && <SearchPage bots={bots} onOpenConversation={onOpenConversation} />}
-            {tab === "memory" && <MemoryPage bots={bots} activeBotId={props.activeBotId} />}
+            {tab === "memory" && <MemorySettings />}
+            {tab === "plugins" && <PluginMarket bots={bots} onOpenConversation={onOpenConversation} />}
             {tab === "channels" && <ChannelsPage bots={bots} />}
             {tab === "logs" && <LogsPage />}
             {tab === "usage" && <UsagePage bots={bots} models={models} />}
@@ -271,4 +276,31 @@ function ModelDefaults({ settings, models, onSaveSettings }) {
       </Card>
     </div>
   );
+}
+
+function ComputerControlCard({ settings, onSaveSettings }) {
+  const [status, setStatus] = useState(null);
+  useEffect(() => {
+    fetch("/api/computer/status").then((r) => r.json()).then(setStatus).catch(() => {});
+  }, []);
+  const enabled = settings?.computerControlEnabled === true;
+  return <div className="computer-settings">
+    <h2>电脑操控</h2>
+    <p className="ws-muted">让 Blubbo 查看屏幕并操作桌面应用。它会控制这台电脑的真实鼠标和键盘，操作期间请不要同时使用鼠标。</p>
+    <Card title="电脑操控">
+      <Row label="启用电脑操控" hint="允许 Blubbo 查看并操作桌面应用。默认关闭。">
+        <button type="button" role="switch" aria-checked={enabled} aria-label="启用电脑操控"
+          className={"bsp-switch memory-switch" + (enabled ? " on" : "")}
+          onClick={() => onSaveSettings?.({ computerControlEnabled: !enabled })}><span /></button>
+      </Row>
+      <Row label="本机支持情况" hint={status ? (status.supported ? "可用，使用 " + status.backend : (status.reason || "当前系统不支持电脑操控")) : "正在检测…"}>
+        <span className="ws-muted">{status ? (status.platform === "win32" ? "Windows" : status.platform === "darwin" ? "macOS" : "Linux") : ""}</span>
+      </Row>
+    </Card>
+    <Card title="权限与紧急停止">
+      <Row label="每次询问" hint="电脑操控的每个动作都会先询问你，允许后才会执行。" />
+      <Row label="完全访问" hint="不再逐个询问，直接操作鼠标和键盘。" />
+      <Row label="紧急停止" hint="电脑操控进行时，对话输入框上方会出现「紧急停止 (Esc)」按钮，点击后立即中止正在执行的电脑操作并停止本轮回复。" />
+    </Card>
+  </div>;
 }

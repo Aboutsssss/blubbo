@@ -27,30 +27,74 @@ export function addUsage(entry) {
   writeJson("usage.json", usage);
 }
 
-export function addMemory(botId, content, source = "user") {
+function normalizeMemory(m) {
+  if (!m.scope) m.scope = "global";
+  if (m.scope !== "project") m.scope = "global";
+  if (m.scope === "global") delete m.projectId;
+  return m;
+}
+
+export function listMemories() {
+  const memories = list("memories");
+  let changed = false;
+  for (const m of memories) {
+    if (!m.scope) { normalizeMemory(m); changed = true; }
+  }
+  if (changed) save("memories", memories);
+  return memories;
+}
+
+export function memorySettings() {
+  const settings = readJson("settings.json", {});
+  return {
+    globalMemoryEnabled: settings.globalMemoryEnabled !== false,
+    projectMemoryEnabled: settings.projectMemoryEnabled !== false
+  };
+}
+
+export function addMemory(botId, content, source = "user", options = {}) {
   const text = String(content || "").trim();
-  if (!getBots().some((b) => b.id === botId)) throw new Error("智能体不存在");
+  if (botId && !getBots().some((b) => b.id === botId)) throw new Error("智能体不存在");
   if (!text) throw new Error("记忆内容不能为空");
   if (text.length > 4000) throw new Error("单条记忆不能超过 4000 字");
-  const memories = list("memories");
-  const existing = memories.find((m) => m.botId === botId && m.content === text);
+  const scope = options.scope === "project" ? "project" : "global";
+  const projectId = scope === "project" ? String(options.projectId || "") : "";
+  if (scope === "project" && !projectId) throw new Error("项目记忆需要指定项目");
+  const memories = listMemories();
+  const existing = memories.find((m) => m.scope === scope && (scope === "global" || m.projectId === projectId) && m.content === text);
   if (existing) return existing;
   const now = new Date().toISOString();
-  const item = { id: uid("mem"), botId, content: text, enabled: true, source, createdAt: now, updatedAt: now };
+  const item = { id: uid("mem"), botId: botId || "", content: text, enabled: true, source, scope, createdAt: now, updatedAt: now };
+  if (scope === "project") item.projectId = projectId;
   memories.push(item);
   save("memories", memories);
   return item;
 }
 
-export function memoryPrompt(botId) {
-  const memories = list("memories").filter((m) => m.botId === botId && m.enabled !== false);
-  if (!memories.length) return "";
+function memoryLines(memories) {
   let size = 0;
   const lines = [];
   for (const m of [...memories].reverse()) {
+    if (m.enabled === false) continue;
     if (size + m.content.length > 12000) break;
     lines.push("- " + m.content);
     size += m.content.length;
   }
-  return "\n\n<bot_memory>\n以下是当前智能体保存的长期记忆：\n" + lines.reverse().join("\n") + "\n</bot_memory>";
+  return lines.reverse();
+}
+
+export function memoryPrompt(botId, projectId = null, bot = null) {
+  if (bot && bot.useLongTermMemory === false) return "";
+  const flags = memorySettings();
+  const memories = listMemories();
+  let out = "";
+  if (flags.globalMemoryEnabled) {
+    const lines = memoryLines(memories.filter((m) => m.scope === "global"));
+    if (lines.length) out += "\n\n<global_memory>\n以下是全局长期记忆（用户偏好、习惯和长期上下文），适用于所有项目：\n" + lines.join("\n") + "\n</global_memory>";
+  }
+  if (flags.projectMemoryEnabled && projectId) {
+    const lines = memoryLines(memories.filter((m) => m.scope === "project" && m.projectId === projectId));
+    if (lines.length) out += "\n\n<project_memory>\n以下是当前项目的长期记忆（项目规则、经验和上下文）：\n" + lines.join("\n") + "\n</project_memory>";
+  }
+  return out;
 }

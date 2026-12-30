@@ -328,6 +328,15 @@ export default function BotSidePanel({
           <div className="bsp-card bsp-mounts-card">
             <BotMounts compact value={bot} onToggle={(field, id, on) => save({ [field]: toggleMount(bot[field], id, on) })} />
           </div>
+          <div className="bsp-card bsp-memory-toggle">
+            <div className="bsp-row">
+              <span>使用长期记忆</span>
+              <button type="button" role="switch" aria-checked={bot.useLongTermMemory !== false} aria-label="使用长期记忆"
+                className={"bsp-switch " + (bot.useLongTermMemory !== false ? "on" : "")}
+                onClick={() => save({ useLongTermMemory: bot.useLongTermMemory === false })}><span /></button>
+            </div>
+            <div className="bsp-hint">关闭后，这个 Bot 不会读取或保存全局记忆和项目记忆。</div>
+          </div>
           <div className="bsp-hint">打开后立即保存到这个 Bot。技能、MCP 和插件只对当前 Bot 生效。</div>
         </section>
 

@@ -10,12 +10,13 @@ import { getSkillByName, listSkills } from "./skills.js";
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
-import { addLog, addMemory, addUsage, memoryPrompt } from "./monitor.js";
+import { addLog, addMemory, addUsage, memoryPrompt, memorySettings } from "./monitor.js";
 import { saveFileBuffer, parseDataUrl, extractText, getFile, readFileBuffer } from "./files.js";
 import { generateImage, generateVideo, resolveMediaModel, resolveVisionModel, mediaAttachment, modelTypeOf } from "./media.js";
 import { registerAgentTools, gateNetwork, listTree } from "./agent-tools.js";
 import { getProjects } from "./projects.js";
 import { registerBrowserTools } from "./browser-tools.js";
+import { registerComputerTools } from "./computer-use.js";
 import { resolveSlashCommands } from "./slash.js";
 
 function estimateTokens(value) {
@@ -267,19 +268,32 @@ async function executeChatTurn({
   const agentCtx = registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot });
   const generatedMedia = [];
   registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia });
+  registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia });
 
-  const memoryTool = {
-    fullName: "save_memory",
-    source: "memory",
-    sourceName: "长期记忆",
-    description: "为当前智能体保存一条长期记忆。当用户要求记住某些信息，或分享了有助于后续对话的稳定偏好时使用。不要保存密码或 API 密钥。",
-    parameters: {
-      type: "object",
-      properties: { content: { type: "string", description: "要记住的简短内容" } },
-      required: ["content"]
-    }
-  };
-  tools.push(memoryTool);
+  const memFlags = memorySettings();
+  const botUsesMemory = bot.useLongTermMemory !== false;
+  const memoryProject = conv.projectId ? getProjects().find((p) => p.id === conv.projectId) : null;
+  const canGlobalMemory = botUsesMemory && memFlags.globalMemoryEnabled;
+  const canProjectMemory = botUsesMemory && memFlags.projectMemoryEnabled && Boolean(memoryProject);
+  if (canGlobalMemory || canProjectMemory) {
+    const scopes = [canGlobalMemory ? "global" : "", canProjectMemory ? "project" : ""].filter(Boolean);
+    tools.push({
+      fullName: "save_memory",
+      source: "memory",
+      sourceName: "长期记忆",
+      description: "保存一条长期记忆。scope 为 global 时保存用户偏好、习惯等适用于所有项目的内容；scope 为 project 时保存当前项目的规则、经验和上下文。" +
+        (memoryProject ? "当前对话属于项目「" + memoryProject.name + "」，未指定 scope 时默认保存为项目记忆。" : "当前对话没有选择项目，只能保存为全局记忆。") +
+        "当用户要求记住某些信息，或分享了有助于后续对话的稳定信息时使用。不要保存密码或 API 密钥。",
+      parameters: {
+        type: "object",
+        properties: {
+          content: { type: "string", description: "要记住的简短内容" },
+          scope: { type: "string", enum: scopes, description: "global = 全局记忆，project = 当前项目记忆" }
+        },
+        required: ["content"]
+      }
+    });
+  }
 
   const hasImageModel = Boolean(resolveMediaModel("image", bot));
   const hasVideoModel = Boolean(resolveMediaModel("video", bot));
@@ -324,17 +338,24 @@ async function executeChatTurn({
     });
   }
 
-  toolRegistry.set("save_memory", {
+  if (canGlobalMemory || canProjectMemory) toolRegistry.set("save_memory", {
     kind: "memory",
     sourceName: "长期记忆",
     displayName: "save_memory",
     async run(args) {
-      const item = addMemory(bot.id, args?.content, "model");
-      return { saved: true, id: item.id, content: item.content };
+      const flags = memorySettings();
+      let scope = args?.scope === "project" || args?.scope === "global" ? args.scope : "";
+      if (!scope) scope = memoryProject && flags.projectMemoryEnabled ? "project" : "global";
+      if (scope === "project" && !memoryProject) scope = "global";
+      if (bot.useLongTermMemory === false) return { saved: false, error: "这个智能体已关闭长期记忆" };
+      if (scope === "global" && !flags.globalMemoryEnabled) return { saved: false, error: "全局记忆已关闭，未保存" };
+      if (scope === "project" && !flags.projectMemoryEnabled) return { saved: false, error: "项目记忆已关闭，未保存" };
+      const item = addMemory(bot.id, args?.content, "model", { scope, projectId: memoryProject?.id });
+      return { saved: true, id: item.id, scope: item.scope, content: item.content };
     }
   });
 
-  let systemPrompt = (bot.systemPrompt || "") + buildSkillsPrompt(enabledSkills) + memoryPrompt(bot.id);
+  let systemPrompt = (bot.systemPrompt || "") + buildSkillsPrompt(enabledSkills) + memoryPrompt(bot.id, conv.projectId || null, bot);
   systemPrompt += "\n\n你可以使用本机工具 run_command、read_file、write_file、list_dir。当前权限模式：" + agentCtx.mode + "。";
   if (bot.browserEnabled === true) {
     systemPrompt += "\n你可以使用本地浏览器工具：browser_open 打开网页，browser_get_text 读取页面文字，browser_click 点击元素，browser_type 输入文字，browser_screenshot 截图（截图会自动显示在对话中），browser_close 关闭浏览器。需要查看网页时请使用这些工具，不要编造网页内容。";
@@ -504,6 +525,11 @@ async function executeChatTurn({
         message: record.sourceName + " / " + record.name + (record.isError ? " 调用失败" : " 调用完成"),
         details: JSON.stringify({ arguments: record.arguments, result: record.result })?.slice(0, 4000)
       });
+      const computerImage = record.result && typeof record.result === "object" ? record.result.__computerImage : null;
+      if (record.result && typeof record.result === "object" && "__computerImage" in record.result) {
+        const { __computerImage, ...publicResult } = record.result;
+        record.result = publicResult;
+      }
       sendEvent("tool_call_result", record);
 
       workingMessages.push({
@@ -512,6 +538,9 @@ async function executeChatTurn({
         name: tc.name,
         content: typeof record.result === "string" ? record.result : JSON.stringify(record.result)
       });
+      if (computerImage) {
+        workingMessages.push({ role: "user", content: "这是刚刚截取的屏幕画面。", images: [computerImage] });
+      }
     }
 
     if (stepText && !finalText.endsWith("\n")) {

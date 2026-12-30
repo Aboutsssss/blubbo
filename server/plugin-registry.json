@@ -1,0 +1,342 @@
+{
+  "categories": [
+    "Advertising",
+    "Analytics",
+    "Apps",
+    "Developer",
+    "Finance",
+    "More"
+  ],
+  "items": [
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "category": "Developer",
+      "description": "读写本机指定目录中的文件，支持搜索和目录浏览。",
+      "icon": "📁",
+      "recommended": true,
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${workspace}"
+      ],
+      "fields": [
+        {
+          "key": "workspace",
+          "label": "允许访问的目录",
+          "placeholder": "例如 D:\\\\projects",
+          "required": true,
+          "arg": true
+        }
+      ],
+      "homepage": "https://github.com/modelcontextprotocol/servers"
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "category": "Apps",
+      "description": "用知识图谱保存实体和关系，作为 MCP 记忆库。",
+      "icon": "🧠",
+      "recommended": true,
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "fields": [],
+      "homepage": "https://github.com/modelcontextprotocol/servers"
+    },
+    {
+      "id": "sequential-thinking",
+      "name": "Sequential Thinking",
+      "category": "Developer",
+      "description": "把复杂问题拆成可修正的逐步推理。",
+      "icon": "🧩",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "fields": [],
+      "homepage": "https://github.com/modelcontextprotocol/servers"
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "category": "Apps",
+      "description": "搜索、读取和更新 Notion 页面与数据库。",
+      "icon": "📝",
+      "recommended": true,
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@notionhq/notion-mcp-server"
+      ],
+      "fields": [
+        {
+          "key": "NOTION_TOKEN",
+          "label": "Notion 集成令牌",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "homepage": "https://github.com/makenotion/notion-mcp-server"
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "category": "Developer",
+      "description": "用 Playwright 打开网页、点击和填写表单。",
+      "icon": "🎭",
+      "recommended": true,
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ],
+      "fields": [],
+      "homepage": "https://github.com/microsoft/playwright-mcp"
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "category": "Developer",
+      "description": "抓取网页内容并转换成适合模型阅读的文本。",
+      "icon": "🌐",
+      "kind": "mcp",
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch"
+      ],
+      "fields": [],
+      "requires": "uvx",
+      "homepage": "https://github.com/modelcontextprotocol/servers"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "Developer",
+      "description": "查看和操作本地 Git 仓库的状态、差异和提交。",
+      "icon": "🌿",
+      "kind": "mcp",
+      "command": "uvx",
+      "args": [
+        "mcp-server-git"
+      ],
+      "fields": [],
+      "requires": "uvx",
+      "homepage": "https://github.com/modelcontextprotocol/servers"
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "category": "More",
+      "description": "查询当前时间和不同时区之间的转换。",
+      "icon": "🕒",
+      "kind": "mcp",
+      "command": "uvx",
+      "args": [
+        "mcp-server-time"
+      ],
+      "fields": [],
+      "requires": "uvx",
+      "homepage": "https://github.com/modelcontextprotocol/servers"
+    },
+    {
+      "id": "brave-search",
+      "name": "Brave Search",
+      "category": "Analytics",
+      "description": "用 Brave Search API 搜索网页、新闻和图片。",
+      "icon": "🦁",
+      "recommended": true,
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@brave/brave-search-mcp-server"
+      ],
+      "fields": [
+        {
+          "key": "BRAVE_API_KEY",
+          "label": "Brave Search API Key",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "homepage": "https://github.com/brave/brave-search-mcp-server"
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "category": "Developer",
+      "description": "获取常用开发库的最新文档和代码示例。",
+      "icon": "📚",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp"
+      ],
+      "fields": [],
+      "homepage": "https://github.com/upstash/context7"
+    },
+    {
+      "id": "firecrawl",
+      "name": "Firecrawl",
+      "category": "Analytics",
+      "description": "抓取和爬取网站，提取结构化页面内容。",
+      "icon": "🔥",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "firecrawl-mcp"
+      ],
+      "fields": [
+        {
+          "key": "FIRECRAWL_API_KEY",
+          "label": "Firecrawl API Key",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "homepage": "https://github.com/firecrawl/firecrawl-mcp-server"
+    },
+    {
+      "id": "tavily",
+      "name": "Tavily",
+      "category": "Analytics",
+      "description": "面向智能体的网页搜索和内容提取。",
+      "icon": "🔎",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "tavily-mcp"
+      ],
+      "fields": [
+        {
+          "key": "TAVILY_API_KEY",
+          "label": "Tavily API Key",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "homepage": "https://github.com/tavily-ai/tavily-mcp"
+    },
+    {
+      "id": "exa",
+      "name": "Exa",
+      "category": "Analytics",
+      "description": "用 Exa 做语义网页搜索和相似内容查找。",
+      "icon": "✨",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "exa-mcp-server"
+      ],
+      "fields": [
+        {
+          "key": "EXA_API_KEY",
+          "label": "Exa API Key",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "homepage": "https://github.com/exa-labs/exa-mcp-server"
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "category": "Developer",
+      "description": "管理 Supabase 项目、数据库表和配置。",
+      "icon": "⚡",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase@latest"
+      ],
+      "fields": [
+        {
+          "key": "SUPABASE_ACCESS_TOKEN",
+          "label": "Supabase 访问令牌",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "homepage": "https://github.com/supabase-community/supabase-mcp"
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "category": "Developer",
+      "description": "查询 Sentry 中的错误、问题和项目。",
+      "icon": "🛡️",
+      "kind": "mcp",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@sentry/mcp-server"
+      ],
+      "fields": [
+        {
+          "key": "SENTRY_ACCESS_TOKEN",
+          "label": "Sentry 访问令牌",
+          "secret": true,
+          "required": false
+        }
+      ],
+      "homepage": "https://github.com/getsentry/sentry-mcp"
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "category": "Developer",
+      "description": "通过 GitHub 官方远程 MCP 访问仓库、议题和拉取请求。",
+      "icon": "🐙",
+      "recommended": true,
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "fields": [
+        {
+          "key": "GITHUB_TOKEN",
+          "label": "GitHub Personal Access Token",
+          "secret": true,
+          "required": true,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "homepage": "https://github.com/github/github-mcp-server"
+    },
+    {
+      "id": "time-calc",
+      "name": "时间与计算器",
+      "category": "More",
+      "description": "内置插件：查询当前时间和时区，并计算数学表达式。",
+      "icon": "🧮",
+      "kind": "builtin",
+      "pluginId": "time-calc",
+      "fields": []
+    },
+    {
+      "id": "web-fetch",
+      "name": "网页读取",
+      "category": "Apps",
+      "description": "内置插件：读取公开网页并提取正文。",
+      "icon": "📄",
+      "kind": "builtin",
+      "pluginId": "web-fetch",
+      "fields": []
+    }
+  ]
+}

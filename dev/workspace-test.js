@@ -56,12 +56,12 @@ try {
   const other = await post("/conversations", { botId: b.id, modelId: model.id });
   await chat(other.id, "读取一下我的偏好");
   last = await (await fetch(MOCK + "/v1/last-request")).json();
-  assert(!last.messages[0].content.includes("测试记忆：偏好蓝色包装"));
+  assert(last.messages[0].content.includes("测试记忆：偏好蓝色包装"), "全局记忆应被其他智能体读取");
   await api("/memories/" + mem.id, "PUT", { enabled: false });
   await chat(conv.id, "再次读取");
   last = await (await fetch(MOCK + "/v1/last-request")).json();
   assert(!last.messages[0].content.includes("测试记忆：偏好蓝色包装"));
-  console.log("Memory: injection, isolation, disable and save_memory tool passed");
+  console.log("Memory: injection, global sharing, disable and save_memory tool passed");
 
   const group = await post("/groups", { title: "测试群聊", participantBotIds: [a.id, b.id] });
   const gr = await fetch(BASE + "/api/groups/" + group.id + "/messages", {

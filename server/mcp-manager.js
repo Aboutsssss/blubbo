@@ -75,9 +75,10 @@ export async function connectMcpServer(config) {
       if (!config.command) throw new Error("stdio 模式必须填写启动命令 (command)");
       const args = Array.isArray(config.args) ? config.args.map(String) : [];
       const env = { ...process.env, ...(config.env || {}) };
+      const useShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(config.command);
       transport = new StdioClientTransport({
-        command: config.command,
-        args,
+        command: useShell ? "cmd.exe" : config.command,
+        args: useShell ? ["/d", "/s", "/c", config.command, ...args] : args,
         env
       });
     } else if (transportType === "http") {

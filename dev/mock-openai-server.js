@@ -233,6 +233,19 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (userText.includes("截屏测试") && tools.includes("computer_screenshot")) {
+          sendSseChunks(res, makeToolCallChunks(model, [
+            { name: "computer_screenshot", arguments: {} }
+          ]));
+          return;
+        }
+        if (userText.includes("移动鼠标测试") && tools.includes("computer_mouse_move")) {
+          sendSseChunks(res, makeToolCallChunks(model, [
+            { name: "computer_mouse_move", arguments: { x: 420, y: 320 } }
+          ]));
+          return;
+        }
+
         if (userText.startsWith("记住：") && tools.includes("save_memory")) {
           sendSseChunks(res, makeToolCallChunks(model, [
             { name: "save_memory", arguments: { content: userText.slice(3).trim() } }

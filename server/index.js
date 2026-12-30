@@ -1,3 +1,4 @@
+import { registerPluginMarketRoutes } from "./plugin-market.js";
 import express from "express";
 import { applyAvatarChange, avatarChangeError, removeAvatar, registerAvatarRoutes } from "./avatars.js";
 import { registerSlashRoutes } from "./slash.js";
@@ -637,6 +638,7 @@ registerWorkspaceRoutes(app);
 registerLibraryRoutes(app);
 registerPetRoutes(app);
 registerAgentRoutes(app);
+registerPluginMarketRoutes(app);
 registerProjectRoutes(app);
 registerAvatarRoutes(app);
 registerSlashRoutes(app);
@@ -650,7 +652,7 @@ app.use("/api", (err, _req, res, _next) => {
   res.status(err.status || 500).json({ error: err.message || "服务器错误" });
 });
 
-// Serve the prebuilt UI from /public
+// Static UI serving (built into /public so it persists across box replacements)
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 if (fs.existsSync(PUBLIC_DIR)) {
   app.use(express.static(PUBLIC_DIR));

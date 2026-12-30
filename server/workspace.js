@@ -1,5 +1,5 @@
-import { getBots, getConversations, saveConversations, uid } from "./store.js";
-import { addLog, addMemory, list, save } from "./monitor.js";
+import { getBots, getConversations, saveConversations, uid, readJson } from "./store.js";
+import { addLog, addMemory, list, save, listMemories } from "./monitor.js";
 import { lockConversation, runChatTurn, unlockConversation } from "./chat-engine.js";
 
 const groupControllers = new Map();
@@ -197,9 +197,43 @@ export function registerWorkspaceRoutes(app) {
     res.json(results);
   });
 
-  app.get("/api/memories", (_req, res) => res.json(list("memories")));
+  app.get("/api/memories", (_req, res) => res.json(listMemories()));
   app.post("/api/memories", route((req, res) => {
-    res.status(201).json(addMemory(req.body?.botId, req.body?.content));
+    const scope = req.body?.scope === "project" ? "project" : "global";
+    res.status(201).json(addMemory(req.body?.botId || "", req.body?.content, "user", { scope, projectId: req.body?.projectId }));
+  }));
+  app.get("/api/memory-overview", (_req, res) => {
+    const memories = listMemories();
+    const settings = readJson("settings.json", {});
+    const projects = readJson("projects.json", []);
+    const summarize = (items) => ({
+      count: items.length,
+      updatedAt: items.reduce((latest, m) => (!latest || String(m.updatedAt || "") > latest ? String(m.updatedAt || "") : latest), "")
+    });
+    const global = summarize(memories.filter((m) => m.scope === "global"));
+    const projectRows = [];
+    const ids = [...new Set(memories.filter((m) => m.scope === "project").map((m) => m.projectId))];
+    for (const id of ids) {
+      const items = memories.filter((m) => m.scope === "project" && m.projectId === id);
+      const project = projects.find((p) => p.id === id);
+      projectRows.push({ projectId: id, name: project?.name || "已删除的项目", folderPath: project?.folderPath || "", ...summarize(items) });
+    }
+    projectRows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    res.json({
+      globalMemoryEnabled: settings.globalMemoryEnabled !== false,
+      projectMemoryEnabled: settings.projectMemoryEnabled !== false,
+      global,
+      projects: projectRows
+    });
+  });
+  app.delete("/api/memories", route((req, res) => {
+    const scope = req.query.scope === "project" ? "project" : "global";
+    const projectId = String(req.query.projectId || "");
+    if (scope === "project" && !projectId) throw fail("缺少项目");
+    const memories = listMemories();
+    const kept = memories.filter((m) => scope === "global" ? m.scope !== "global" : !(m.scope === "project" && m.projectId === projectId));
+    save("memories", kept);
+    res.json({ ok: true, deleted: memories.length - kept.length });
   }));
   app.put("/api/memories/:id", route((req, res) => {
     const memories = list("memories");

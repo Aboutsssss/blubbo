@@ -69,86 +69,95 @@ function shapeMarkup(shape, attrs) {
     : '<circle cx="32" cy="32" r="31" ' + attrs + '/>';
 }
 
-let glossyDefs = null;
-const definedGradients = new Set();
+let plushDefs = null;
+const plushColors = new Set();
 
-function gradientMarkup(id, color, dark = false) {
-  const base = dark ? mix(color, "#303034", .85) : color;
-  const light = mix(base, "#ffffff", dark ? .20 : .34);
-  const middle = mix(base, "#ffffff", dark ? .04 : .10);
-  const low = mix(base, "#000000", dark ? .30 : .10);
-  const edge = mix(base, "#000000", dark ? .55 : .25);
-  const side = mix(base, "#000000", dark ? .48 : .20);
-  const sideLight = mix(base, "#ffffff", dark ? .08 : .18);
-  return '<radialGradient id="' + id + '" cx=".32" cy=".25" r=".85" fx=".28" fy=".20">' +
+function plushGradient(id, color) {
+  const rgb = [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
+  const dark = rgb < 90;
+  const base = dark ? mix(color, "#3c3f44", .55) : mix(color, "#ffffff", .10);
+  const light = mix(base, "#ffffff", dark ? .28 : .38);
+  const mid = mix(base, "#ffffff", dark ? .06 : .06);
+  const low = mix(base, "#000000", dark ? .18 : .10);
+  const edge = mix(base, "#000000", dark ? .38 : .26);
+  return '<radialGradient id="' + id + '" cx=".42" cy=".34" r=".78" fx=".40" fy=".28">' +
       '<stop offset="0" stop-color="' + light + '"/>' +
-      '<stop offset=".38" stop-color="' + middle + '"/>' +
-      '<stop offset=".76" stop-color="' + low + '"/>' +
+      '<stop offset=".45" stop-color="' + mid + '"/>' +
+      '<stop offset=".82" stop-color="' + low + '"/>' +
       '<stop offset="1" stop-color="' + edge + '"/>' +
-    '</radialGradient>' +
-    '<linearGradient id="' + id + '-side" x1="0" y1="0" x2=".8" y2="1">' +
-      '<stop offset="0" stop-color="' + sideLight + '"/>' +
-      '<stop offset=".45" stop-color="' + base + '"/>' +
-      '<stop offset="1" stop-color="' + side + '"/>' +
-    '</linearGradient>';
+    '</radialGradient>';
 }
 
-function ensureGlossyDefs(color) {
+function ensurePlushDefs(color) {
   if (typeof document === "undefined") return;
-  if (!glossyDefs) {
+  if (!plushDefs) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
-    svg.id = "blubbo-glossy-defs";
+    svg.id = "blubbo-plush-defs";
     svg.setAttribute("aria-hidden", "true");
     svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
     let html = "";
     for (const shape of BLOB_SHAPES) {
       const key = shape.id || "circle";
-      html += '<clipPath id="blubbo-glossy-clip-' + key + '" clipPathUnits="userSpaceOnUse">' + shapeMarkup(shape, "") + "</clipPath>";
+      html += '<clipPath id="blubbo-plush-clip-' + key + '" clipPathUnits="userSpaceOnUse">' + shapeMarkup(shape, "") + "</clipPath>";
     }
     html +=
-      '<linearGradient id="blubbo-glossy-shine" x1="0" y1="0" x2=".85" y2="1">' +
-        '<stop offset="0" stop-color="#fff" stop-opacity=".88"/>' +
-        '<stop offset=".25" stop-color="#fff" stop-opacity=".72"/>' +
-        '<stop offset=".5" stop-color="#fff" stop-opacity="0"/>' +
-        '<stop offset="1" stop-color="#fff" stop-opacity="0"/>' +
-      '</linearGradient>' +
-      '<linearGradient id="blubbo-glossy-rim" x1="0" y1="0" x2=".8" y2="1">' +
-        '<stop offset="0" stop-color="#000" stop-opacity="0"/>' +
-        '<stop offset=".4" stop-color="#000" stop-opacity=".02"/>' +
-        '<stop offset="1" stop-color="#000" stop-opacity=".28"/>' +
-      '</linearGradient>' +
-      '<linearGradient id="blubbo-glossy-bounce" x1="0" y1="0" x2="1" y2="0">' +
-        '<stop offset="0" stop-color="#fff" stop-opacity="0"/>' +
-        '<stop offset=".65" stop-color="#fff" stop-opacity=".08"/>' +
-        '<stop offset="1" stop-color="#fff" stop-opacity=".30"/>' +
-      '</linearGradient>' +
-      '<radialGradient id="blubbo-glossy-soft" cx=".27" cy=".18" r=".65">' +
-        '<stop offset="0" stop-color="#fff" stop-opacity=".32"/>' +
-        '<stop offset=".55" stop-color="#fff" stop-opacity=".08"/>' +
+      // Soft felt silhouette: tiny fringe, not coarse noise.
+      '<filter id="blubbo-plush-fuzz" x="-18%" y="-18%" width="136%" height="136%" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="4" result="fringe"/>' +
+        '<feDisplacementMap in="SourceGraphic" in2="fringe" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="fuzzed"/>' +
+        '<feGaussianBlur in="fuzzed" stdDeviation="0.25"/>' +
+      '</filter>' +
+      '<filter id="blubbo-plush-fuzz-small" x="-18%" y="-18%" width="136%" height="136%" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="1" seed="4" result="fringe"/>' +
+        '<feDisplacementMap in="SourceGraphic" in2="fringe" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>' +
+      '</filter>' +
+      '<filter id="blubbo-plush-halo" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="6" result="n"/>' +
+        '<feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="d"/>' +
+        '<feGaussianBlur in="d" stdDeviation="0.45"/>' +
+      '</filter>' +
+      '<filter id="blubbo-plush-fibers" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="3.2 0.7" numOctaves="2" seed="11" result="n"/>' +
+        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 -0.20" result="light"/>' +
+        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.45 0.26" result="dark"/>' +
+        '<feMerge><feMergeNode in="dark"/><feMergeNode in="light"/></feMerge>' +
+      '</filter>' +
+      '<filter id="blubbo-plush-fibers-small" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="1.8 0.7" numOctaves="2" seed="11" result="n"/>' +
+        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.8 -0.28"/>' +
+      '</filter>' +
+'<radialGradient id="blubbo-plush-shade" cx=".5" cy=".42" r=".62">' +
+        '<stop offset=".55" stop-color="#000" stop-opacity="0"/>' +
+        '<stop offset="1" stop-color="#000" stop-opacity=".22"/>' +
+      '</radialGradient>' +
+      '<radialGradient id="blubbo-plush-top" cx=".38" cy=".22" r=".55">' +
+        '<stop offset="0" stop-color="#fff" stop-opacity=".26"/>' +
         '<stop offset="1" stop-color="#fff" stop-opacity="0"/>' +
       '</radialGradient>' +
-      '<linearGradient id="blubbo-glossy-eye" x1=".15" y1="0" x2=".8" y2="1">' +
+      '<radialGradient id="blubbo-plush-ground" cx=".5" cy=".5" r=".5">' +
+        '<stop offset="0" stop-color="#1d2a24" stop-opacity=".28"/>' +
+        '<stop offset=".7" stop-color="#1d2a24" stop-opacity=".10"/>' +
+        '<stop offset="1" stop-color="#1d2a24" stop-opacity="0"/>' +
+      '</radialGradient>' +
+      '<linearGradient id="blubbo-plush-eye" x1=".2" y1="0" x2=".8" y2="1">' +
         '<stop offset="0" stop-color="#ffffff"/>' +
-        '<stop offset=".62" stop-color="#fcfdfb"/>' +
-        '<stop offset="1" stop-color="#dce6df"/>' +
+        '<stop offset=".7" stop-color="#f7f8f6"/>' +
+        '<stop offset="1" stop-color="#d9dfdb"/>' +
       '</linearGradient>' +
-      '<filter id="blubbo-glossy-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.15"/></filter>' +
-      '<filter id="blubbo-glossy-rim-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.5"/></filter>' +
-      '<filter id="blubbo-glossy-eye-shadow" x="-60%" y="-40%" width="220%" height="200%">' +
-        '<feDropShadow dx=".25" dy=".85" stdDeviation=".55" flood-color="#103d32" flood-opacity=".28"/>' +
+      '<filter id="blubbo-plush-eye-shadow" x="-80%" y="-40%" width="260%" height="200%">' +
+        '<feDropShadow dx="0" dy=".7" stdDeviation=".55" flood-color="#1b3a2c" flood-opacity=".35"/>' +
       '</filter>' +
-      gradientMarkup("blubbo-glossy-darktheme", "#000000", true);
-    glossyDefs = document.createElementNS(ns, "defs");
-    glossyDefs.innerHTML = html;
-    svg.appendChild(glossyDefs);
+      '<filter id="blubbo-plush-shadow-blur" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="1.6"/></filter>';
+    plushDefs = document.createElementNS(ns, "defs");
+    plushDefs.innerHTML = html;
+    svg.appendChild(plushDefs);
     document.body.appendChild(svg);
   }
-  const id = "blubbo-glossy-c-" + color.slice(1);
-  if (!definedGradients.has(id)) {
-    definedGradients.add(id);
-    const rgb = [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
-    glossyDefs.insertAdjacentHTML("beforeend", gradientMarkup(id, color, rgb < 90));
+  const id = "blubbo-plush-c-" + color.slice(1);
+  if (!plushColors.has(id)) {
+    plushColors.add(id);
+    plushDefs.insertAdjacentHTML("beforeend", plushGradient(id, color));
   }
 }
 
@@ -173,14 +182,16 @@ export default function BotAvatar({ bot, size = 40, primary = false, forceBlob =
   const key = shape.id || "circle";
   const face = FACE[key] || FACE.circle;
   const small = size <= 24;
-  const gradient = "blubbo-glossy-c-" + color.slice(1);
 
   // Definitions are shared by every avatar using the same color or shape.
-  ensureGlossyDefs(color);
+  ensurePlushDefs(color);
 
-  const eyeW = 9.6 * face.scale;
-  const eyeH = 21.2 * face.scale;
-  const gap = 9.2 * face.scale;
+  const eyeW = 5.4 * face.scale;
+  const eyeH = 11.2 * face.scale;
+  const gap = 7.2 * face.scale;
+  const fill = "url(#blubbo-plush-c-" + color.slice(1) + ")";
+  const fuzz = small ? "url(#blubbo-plush-fuzz-small)" : "url(#blubbo-plush-fuzz)";
+  const fibers = small ? "url(#blubbo-plush-fibers-small)" : "url(#blubbo-plush-fibers)";
 
   return (
     <span className={"blob-avatar " + className} style={{ width: size, height: size }} aria-hidden="true">
@@ -192,43 +203,28 @@ export default function BotAvatar({ bot, size = 40, primary = false, forceBlob =
         <span className="blob-avatar-emoji" style={{ fontSize: Math.round(size * 0.62) }}>{b.avatar || "🤖"}</span>
       ) : (
         <svg width={size} height={size} viewBox="0 0 64 64" fill="none"
-          className={"round-avatar glossy-avatar" + (small ? " glossy-avatar-small" : "")}
-          data-shape={key}>
-          <Shape shape={shape}
-            fill={"url(#" + gradient + (small ? "" : "-side") + ")"}
-            className={dark ? (small ? "blob-dark glossy-dark-fill" : "blob-dark glossy-dark-side") : undefined} />
-          {!small && (
-            <g clipPath={"url(#blubbo-glossy-clip-" + key + ")"}>
-              <g transform={around(face, .84, 0, 0)}>
-                <Shape shape={shape} fill={"url(#" + gradient + ")"}
-                  className={dark ? "blob-dark glossy-dark-fill" : undefined} />
-              </g>
-              <g transform={around(face, .84, 0, 0)}>
-                <Shape shape={shape} fill="none" stroke={"url(#" + gradient + ")"} strokeWidth="4.2"
-                  filter="url(#blubbo-glossy-blur)"
-                  className={dark ? "glossy-dark-stroke" : undefined} />
-              </g>
-              <Shape shape={shape} fill="url(#blubbo-glossy-soft)" />
-              <Shape shape={shape} fill="none" stroke="url(#blubbo-glossy-rim)" strokeWidth="5"
-                filter="url(#blubbo-glossy-rim-blur)" />
-              <g transform={around(face, .86, 0, 0)}>
-                <Shape shape={shape} fill="none" stroke="url(#blubbo-glossy-shine)" strokeWidth="4.6"
-                  strokeLinecap="round" strokeLinejoin="round" filter="url(#blubbo-glossy-blur)" />
-              </g>
-              <g transform={around(face, .86, 0, 0)}>
-                <Shape shape={shape} fill="none" stroke="url(#blubbo-glossy-shine)" strokeWidth="1.5"
-                  strokeLinecap="round" strokeLinejoin="round" opacity=".38" />
-              </g>
-              <Shape shape={shape} fill="none" stroke="url(#blubbo-glossy-bounce)" strokeWidth="1.3" />
+          className={"round-avatar plush-avatar" + (small ? " plush-avatar-small" : "")}
+          data-shape={key} style={{ overflow: "visible" }}>
+          {!small && <ellipse cx="32" cy="60.5" rx="24" ry="3.6" fill="url(#blubbo-plush-ground)" />}
+          <g transform="translate(32 32) scale(.92) translate(-32 -32)">
+            <g filter={fuzz}>
+              <Shape shape={shape} fill={fill} />
             </g>
-          )}
-          <g className="glossy-eyes" filter={small ? undefined : "url(#blubbo-glossy-eye-shadow)"}>
+            <g clipPath={"url(#blubbo-plush-clip-" + key + ")"}>
+              <rect x="-4" y="-4" width="72" height="72" filter={fibers} opacity={small ? ".55" : ".72"} style={{ mixBlendMode: "soft-light" }} />
+              <Shape shape={shape} fill="url(#blubbo-plush-top)" />
+              <Shape shape={shape} fill="url(#blubbo-plush-shade)" />
+            </g>
+            <g filter={small ? fuzz : "url(#blubbo-plush-halo)"} opacity=".55">
+              <Shape shape={shape} fill="none" stroke={fill} strokeWidth="2.2" />
+            </g>
+          </g>
+          <g className="plush-eyes" filter={small ? undefined : "url(#blubbo-plush-eye-shadow)"}>
             {[-1, 1].map((side) => (
               <rect key={side}
                 x={face.x + side * gap - eyeW / 2} y={face.y - eyeH / 2}
                 width={eyeW} height={eyeH} rx={eyeW / 2}
-                fill={small ? "#fff" : "url(#blubbo-glossy-eye)"}
-                stroke={small ? "none" : "rgba(20,60,55,.22)"} strokeWidth={small ? 0 : 0.7} />
+                fill={small ? "#fff" : "url(#blubbo-plush-eye)"} />
             ))}
           </g>
         </svg>
