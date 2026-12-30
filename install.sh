@@ -2,8 +2,8 @@
 # Blubbo installer for macOS and Linux
 set -Eeuo pipefail
 
-OWNER='{{GITHUB_OWNER}}'
-REPO='{{GITHUB_REPO}}'
+OWNER='Aboutsssss'
+REPO='blubbo'
 
 node_ok() {
   command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 &&

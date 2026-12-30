@@ -31,7 +31,7 @@ Blubbo 是一款在本机运行的多模型 AI 智能体聊天应用，通过浏
 **Windows**：打开 PowerShell，运行：
 
 ```powershell
-irm https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Aboutsssss/blubbo/main/install.ps1 | iex
 ```
 
 脚本会检查 Node.js；如果缺少或版本过旧，会询问是否通过 winget 安装 Node.js LTS。Blubbo 安装到 `%USERPROFILE%\Blubbo`，并创建桌面快捷方式，然后自动启动。
@@ -39,7 +39,7 @@ irm https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/inst
 **macOS / Linux**：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Aboutsssss/blubbo/main/install.sh | bash
 ```
 
 Blubbo 安装到 `~/Blubbo`。macOS 如果装有 Homebrew，脚本可询问是否安装缺失的 Node.js；其他情况下请先安装 Node.js。
@@ -47,8 +47,8 @@ Blubbo 安装到 `~/Blubbo`。macOS 如果装有 Homebrew，脚本可询问是�
 ### 手动安装
 
 ```bash
-git clone https://github.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}.git
-cd {{GITHUB_REPO}}
+git clone https://github.com/Aboutsssss/blubbo.git
+cd blubbo
 npm install
 npm start
 ```
@@ -140,7 +140,7 @@ Blubbo is a locally hosted, multi-model AI agent chat application with a web int
 **Windows**: Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Aboutsssss/blubbo/main/install.ps1 | iex
 ```
 
 The script checks Node.js and offers to install Node.js LTS with winget if it is missing or outdated. It installs Blubbo to `%USERPROFILE%\Blubbo`, creates a desktop shortcut, and starts the app.
@@ -148,7 +148,7 @@ The script checks Node.js and offers to install Node.js LTS with winget if it is
 **macOS / Linux**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Aboutsssss/blubbo/main/install.sh | bash
 ```
 
 Blubbo is installed to `~/Blubbo`. On macOS with Homebrew, the script can offer to install Node.js if needed. Otherwise, install Node.js first.
@@ -156,8 +156,8 @@ Blubbo is installed to `~/Blubbo`. On macOS with Homebrew, the script can offer 
 ### Manual installation
 
 ```bash
-git clone https://github.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}.git
-cd {{GITHUB_REPO}}
+git clone https://github.com/Aboutsssss/blubbo.git
+cd blubbo
 npm install
 npm start
 ```

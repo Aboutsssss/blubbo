@@ -3,8 +3,8 @@
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
 
-    $Owner = '{{GITHUB_OWNER}}'
-    $Repo = '{{GITHUB_REPO}}'
+    $Owner = 'Aboutsssss'
+    $Repo = 'blubbo'
     $MinNode = [version]'22.12.0'
     $DataDirName = 'data'
 
