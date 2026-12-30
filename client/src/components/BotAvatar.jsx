@@ -46,127 +46,121 @@ export function resolveBlob(bot = {}) {
   return { color, shape };
 }
 
-const FACE = {
-  circle:   { x: 32, y: 29.5, scale: 1,    cx: 32, cy: 32 },
-  round:    { x: 32, y: 29.5, scale: .96,  cx: 32, cy: 32 },
-  pentagon: { x: 28.8, y: 29.5, scale: .80, cx: 30, cy: 31 },
-  triangle: { x: 24.5, y: 34.5, scale: .72, cx: 28, cy: 36 },
-  oval:     { x: 35, y: 31, scale: .86,    cx: 34.5, cy: 32 },
-  heart:    { x: 34, y: 30.5, scale: .84,  cx: 33.5, cy: 32 },
-  cloud:    { x: 33.5, y: 30, scale: .86,  cx: 33, cy: 32 },
-  pebble:   { x: 33, y: 28.5, scale: .84,  cx: 33, cy: 31 }
+const FUR_CONTACT = {
+  circle: .901, round: .883, pentagon: .899, triangle: .881,
+  oval: .904, heart: .882, cloud: .857, pebble: .783
 };
 
-function mix(hex, target, amount) {
-  const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const b = [1, 3, 5].map((i) => parseInt(target.slice(i, i + 2), 16));
-  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * amount).toString(16).padStart(2, "0")).join("");
-}
+const furImages = new Map();
+const furPixels = new Map();
+const furRendered = new Map();
 
-function shapeMarkup(shape, attrs) {
-  return shape.path
-    ? '<path d="' + shape.path + '" ' + attrs + '/>'
-    : '<circle cx="32" cy="32" r="31" ' + attrs + '/>';
-}
-
-let plushDefs = null;
-const plushColors = new Set();
-
-function plushGradient(id, color) {
-  const rgb = [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0);
-  const dark = rgb < 90;
-  const base = dark ? mix(color, "#3c3f44", .55) : mix(color, "#ffffff", .10);
-  const light = mix(base, "#ffffff", dark ? .28 : .38);
-  const mid = mix(base, "#ffffff", dark ? .06 : .06);
-  const low = mix(base, "#000000", dark ? .18 : .10);
-  const edge = mix(base, "#000000", dark ? .38 : .26);
-  return '<radialGradient id="' + id + '" cx=".42" cy=".34" r=".78" fx=".40" fy=".28">' +
-      '<stop offset="0" stop-color="' + light + '"/>' +
-      '<stop offset=".45" stop-color="' + mid + '"/>' +
-      '<stop offset=".82" stop-color="' + low + '"/>' +
-      '<stop offset="1" stop-color="' + edge + '"/>' +
-    '</radialGradient>';
-}
-
-function ensurePlushDefs(color) {
-  if (typeof document === "undefined") return;
-  if (!plushDefs) {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.id = "blubbo-plush-defs";
-    svg.setAttribute("aria-hidden", "true");
-    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
-    let html = "";
-    for (const shape of BLOB_SHAPES) {
-      const key = shape.id || "circle";
-      html += '<clipPath id="blubbo-plush-clip-' + key + '" clipPathUnits="userSpaceOnUse">' + shapeMarkup(shape, "") + "</clipPath>";
-    }
-    html +=
-      // Soft felt silhouette: tiny fringe, not coarse noise.
-      '<filter id="blubbo-plush-fuzz" x="-18%" y="-18%" width="136%" height="136%" color-interpolation-filters="sRGB">' +
-        '<feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="4" result="fringe"/>' +
-        '<feDisplacementMap in="SourceGraphic" in2="fringe" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="fuzzed"/>' +
-        '<feGaussianBlur in="fuzzed" stdDeviation="0.25"/>' +
-      '</filter>' +
-      '<filter id="blubbo-plush-fuzz-small" x="-18%" y="-18%" width="136%" height="136%" color-interpolation-filters="sRGB">' +
-        '<feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="1" seed="4" result="fringe"/>' +
-        '<feDisplacementMap in="SourceGraphic" in2="fringe" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>' +
-      '</filter>' +
-      '<filter id="blubbo-plush-halo" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
-        '<feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="6" result="n"/>' +
-        '<feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="d"/>' +
-        '<feGaussianBlur in="d" stdDeviation="0.45"/>' +
-      '</filter>' +
-      '<filter id="blubbo-plush-fibers" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
-        '<feTurbulence type="fractalNoise" baseFrequency="3.2 0.7" numOctaves="2" seed="11" result="n"/>' +
-        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 -0.20" result="light"/>' +
-        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.45 0.26" result="dark"/>' +
-        '<feMerge><feMergeNode in="dark"/><feMergeNode in="light"/></feMerge>' +
-      '</filter>' +
-      '<filter id="blubbo-plush-fibers-small" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">' +
-        '<feTurbulence type="fractalNoise" baseFrequency="1.8 0.7" numOctaves="2" seed="11" result="n"/>' +
-        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.8 -0.28"/>' +
-      '</filter>' +
-'<radialGradient id="blubbo-plush-shade" cx=".5" cy=".42" r=".62">' +
-        '<stop offset=".55" stop-color="#000" stop-opacity="0"/>' +
-        '<stop offset="1" stop-color="#000" stop-opacity=".22"/>' +
-      '</radialGradient>' +
-      '<radialGradient id="blubbo-plush-top" cx=".38" cy=".22" r=".55">' +
-        '<stop offset="0" stop-color="#fff" stop-opacity=".26"/>' +
-        '<stop offset="1" stop-color="#fff" stop-opacity="0"/>' +
-      '</radialGradient>' +
-      '<radialGradient id="blubbo-plush-ground" cx=".5" cy=".5" r=".5">' +
-        '<stop offset="0" stop-color="#1d2a24" stop-opacity=".28"/>' +
-        '<stop offset=".7" stop-color="#1d2a24" stop-opacity=".10"/>' +
-        '<stop offset="1" stop-color="#1d2a24" stop-opacity="0"/>' +
-      '</radialGradient>' +
-      '<linearGradient id="blubbo-plush-eye" x1=".2" y1="0" x2=".8" y2="1">' +
-        '<stop offset="0" stop-color="#ffffff"/>' +
-        '<stop offset=".7" stop-color="#f7f8f6"/>' +
-        '<stop offset="1" stop-color="#d9dfdb"/>' +
-      '</linearGradient>' +
-      '<filter id="blubbo-plush-eye-shadow" x="-80%" y="-40%" width="260%" height="200%">' +
-        '<feDropShadow dx="0" dy=".7" stdDeviation=".55" flood-color="#1b3a2c" flood-opacity=".35"/>' +
-      '</filter>' +
-      '<filter id="blubbo-plush-shadow-blur" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="1.6"/></filter>';
-    plushDefs = document.createElementNS(ns, "defs");
-    plushDefs.innerHTML = html;
-    svg.appendChild(plushDefs);
-    document.body.appendChild(svg);
+function loadFur(url) {
+  if (!furImages.has(url)) {
+    furImages.set(url, new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => { furImages.delete(url); reject(new Error("avatar image failed")); };
+      img.src = url;
+    }));
   }
-  const id = "blubbo-plush-c-" + color.slice(1);
-  if (!plushColors.has(id)) {
-    plushColors.add(id);
-    plushDefs.insertAdjacentHTML("beforeend", plushGradient(id, color));
+  return furImages.get(url);
+}
+
+async function furSource(key, px) {
+  const id = key + "-" + px;
+  if (!furPixels.has(id)) {
+    furPixels.set(id, Promise.all([
+      loadFur("/avatars/fur-" + key + "-" + px + ".webp"),
+      loadFur("/avatars/fur-" + key + "-eyes-" + px + ".webp")
+    ]).then(([base, eyes]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = px; canvas.height = px;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(base, 0, 0, px, px);
+      return { pixels: ctx.getImageData(0, 0, px, px), eyes };
+    }).catch((err) => { furPixels.delete(id); throw err; }));
   }
+  return furPixels.get(id);
 }
 
-function Shape({ shape, ...props }) {
-  return shape.path ? <path d={shape.path} {...props} /> : <circle cx="32" cy="32" r="31" {...props} />;
+const furPending = new Map();
+
+function renderFur(key, color, px) {
+  const id = key + "-" + color + "-" + px;
+  if (furRendered.has(id)) return Promise.resolve(furRendered.get(id));
+  if (!furPending.has(id)) {
+    furPending.set(id, furSource(key, px).then(({ pixels, eyes }) => {
+      let c = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+      if (c[0] + c[1] + c[2] < 90 / 255) c = [.23, .235, .25];
+      else c = c.map((v) => v * .92 + .08);
+      const dark = c.map((v) => v * .25);
+      const light = c.map((v) => v + (1 - v) * .75);
+      // Remap the photographed fur's luminance into the bot's colour, retaining every fibre.
+      const lut = [new Uint8Array(256), new Uint8Array(256), new Uint8Array(256)];
+      for (let i = 0; i < 256; i++) {
+        const x = Math.max(0, Math.min(1, .50 + (i / 255 - .565) * 1.45));
+        for (let k = 0; k < 3; k++) {
+          const v = x < .50
+            ? dark[k] + (c[k] - dark[k]) * (x / .50)
+            : c[k] + (light[k] - c[k]) * ((x - .50) / .50);
+          lut[k][i] = Math.round(v * 255);
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = px; canvas.height = px;
+      const fur = document.createElement("canvas");
+      fur.width = px; fur.height = px;
+      const fctx = fur.getContext("2d");
+      const data = new ImageData(new Uint8ClampedArray(pixels.data), px, px);
+      const d = data.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]);
+        d[i] = lut[0][l]; d[i + 1] = lut[1][l]; d[i + 2] = lut[2][l];
+      }
+      fctx.putImageData(data, 0, 0);
+      fctx.drawImage(eyes, 0, 0, px, px);
+
+      const ctx = canvas.getContext("2d");
+      const bottom = (FUR_CONTACT[key] || .88) * px;
+      ctx.save();
+      const width = key === "oval" ? .43 : .51;
+      ctx.translate(px * .515, Math.min(px * .91, bottom + px * .005));
+      ctx.scale(px * width, px * .075);
+      const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      shadow.addColorStop(0, "rgba(30,30,28,.30)");
+      shadow.addColorStop(.35, "rgba(30,30,28,.16)");
+      shadow.addColorStop(.7, "rgba(30,30,28,.05)");
+      shadow.addColorStop(1, "rgba(30,30,28,0)");
+      ctx.fillStyle = shadow;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+      ctx.drawImage(fur, 0, 0);
+      const url = canvas.toDataURL("image/png");
+      if (furRendered.size > 160) furRendered.delete(furRendered.keys().next().value);
+      furRendered.set(id, url);
+      return url;
+    }).finally(() => furPending.delete(id)));
+  }
+  return furPending.get(id);
 }
 
-function around(face, scale, dx = 0, dy = 0) {
-  return "translate(" + (face.cx + dx) + " " + (face.cy + dy) + ") scale(" + scale + ") translate(" + (-face.cx) + " " + (-face.cy) + ")";
+function FurAvatar({ shape, color, size, small }) {
+  const key = shape.id || "circle";
+  const px = size <= 32 ? 64 : 256;
+  const id = key + "-" + color + "-" + px;
+  const [loaded, setLoaded] = useState(() => ({ id, url: furRendered.get(id) || "" }));
+  useEffect(() => {
+    let alive = true;
+    renderFur(key, color, px).then((url) => { if (alive) setLoaded({ id, url }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [key, color, px, id]);
+  const url = furRendered.get(id) || loaded.url;
+  return <img
+    className={"round-avatar plush-avatar fur-avatar" + (small ? " plush-avatar-small" : "")}
+    data-shape={key} data-color={color}
+    src={url || undefined} alt="" width={size} height={size} draggable={false}
+    style={{ width: size, height: size, display: "block", visibility: url ? "visible" : "hidden" }} />;
 }
 
 export default function BotAvatar({ bot, size = 40, primary = false, forceBlob = false, className = "" }) {
@@ -175,23 +169,11 @@ export default function BotAvatar({ bot, size = 40, primary = false, forceBlob =
   const color = resolved.color.toLowerCase();
   const shape = resolved.shape;
   const badge = Math.max(11, Math.round(size * 0.34));
-  const dark = parseInt(color.slice(1, 3), 16) + parseInt(color.slice(3, 5), 16) + parseInt(color.slice(5, 7), 16) < 90;
   const image = b.avatarType === "image" ? (b.avatarImageData || b.avatarImage || "") : "";
   const [failedImage, setFailedImage] = useState("");
   const emoji = b.avatarType === "emoji" && !forceBlob;
   const key = shape.id || "circle";
-  const face = FACE[key] || FACE.circle;
   const small = size <= 24;
-
-  // Definitions are shared by every avatar using the same color or shape.
-  ensurePlushDefs(color);
-
-  const eyeW = 5.4 * face.scale;
-  const eyeH = 11.2 * face.scale;
-  const gap = 7.2 * face.scale;
-  const fill = "url(#blubbo-plush-c-" + color.slice(1) + ")";
-  const fuzz = small ? "url(#blubbo-plush-fuzz-small)" : "url(#blubbo-plush-fuzz)";
-  const fibers = small ? "url(#blubbo-plush-fibers-small)" : "url(#blubbo-plush-fibers)";
 
   return (
     <span className={"blob-avatar " + className} style={{ width: size, height: size }} aria-hidden="true">
@@ -202,32 +184,7 @@ export default function BotAvatar({ bot, size = 40, primary = false, forceBlob =
       ) : emoji ? (
         <span className="blob-avatar-emoji" style={{ fontSize: Math.round(size * 0.62) }}>{b.avatar || "🤖"}</span>
       ) : (
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none"
-          className={"round-avatar plush-avatar" + (small ? " plush-avatar-small" : "")}
-          data-shape={key} style={{ overflow: "visible" }}>
-          {!small && <ellipse cx="32" cy="60.5" rx="24" ry="3.6" fill="url(#blubbo-plush-ground)" />}
-          <g transform="translate(32 32) scale(.92) translate(-32 -32)">
-            <g filter={fuzz}>
-              <Shape shape={shape} fill={fill} />
-            </g>
-            <g clipPath={"url(#blubbo-plush-clip-" + key + ")"}>
-              <rect x="-4" y="-4" width="72" height="72" filter={fibers} opacity={small ? ".55" : ".72"} style={{ mixBlendMode: "soft-light" }} />
-              <Shape shape={shape} fill="url(#blubbo-plush-top)" />
-              <Shape shape={shape} fill="url(#blubbo-plush-shade)" />
-            </g>
-            <g filter={small ? fuzz : "url(#blubbo-plush-halo)"} opacity=".55">
-              <Shape shape={shape} fill="none" stroke={fill} strokeWidth="2.2" />
-            </g>
-          </g>
-          <g className="plush-eyes" filter={small ? undefined : "url(#blubbo-plush-eye-shadow)"}>
-            {[-1, 1].map((side) => (
-              <rect key={side}
-                x={face.x + side * gap - eyeW / 2} y={face.y - eyeH / 2}
-                width={eyeW} height={eyeH} rx={eyeW / 2}
-                fill={small ? "#fff" : "url(#blubbo-plush-eye)"} />
-            ))}
-          </g>
-        </svg>
+        <FurAvatar shape={shape} color={color} size={size} small={small} />
       )}
       {primary && (
         <span className="blob-primary-badge" style={{ width: badge, height: badge }}>

@@ -262,9 +262,9 @@ try {
     assert.equal(await editor.locator(".avatar-shape").first().getAttribute("aria-label"), "形状：圆形");
     assert.equal(await editor.locator(".avatar-shape").first().getAttribute("aria-pressed"), "true");
     await editor.getByRole("button", { name: "形状：爱心" }).click();
-    assert.equal(await editor.locator(".avatar-editor-top svg").getAttribute("data-shape"), "heart");
+    assert.equal(await editor.locator(".avatar-editor-top img.fur-avatar").getAttribute("data-shape"), "heart");
     await editor.getByRole("button", { name: "形状：圆形" }).click();
-    assert.equal(await editor.locator(".avatar-editor-top svg").getAttribute("data-shape"), "circle");
+    assert.equal(await editor.locator(".avatar-editor-top img.fur-avatar").getAttribute("data-shape"), "circle");
     assert.ok(await editor.locator(".avatar-color").count() > 0);
     const fileInput = editor.locator('input[type="file"]');
     await fileInput.setInputFiles({ name: "bad.txt", mimeType: "text/plain", buffer: Buffer.from("bad") });
