@@ -1,0 +1,8 @@
+{
+  "id": "time-calc",
+  "name": "时间与计算器",
+  "version": "1.0.0",
+  "author": "Agent Studio",
+  "description": "提供当前时间/时区查询与安全数学表达式计算工具",
+  "entry": "index.js"
+}

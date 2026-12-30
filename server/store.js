@@ -1,0 +1,227 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT_DIR = path.resolve(__dirname, "..");
+export const DATA_DIR = path.join(ROOT_DIR, "data");
+
+export function ensureDir(dir) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+export function uid(prefix = "id") {
+  return `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
+}
+
+export function readJson(filename, fallback) {
+  ensureDir(DATA_DIR);
+  const filePath = path.join(DATA_DIR, filename);
+  if (!fs.existsSync(filePath)) {
+    writeJson(filename, fallback);
+    return structuredClone(fallback);
+  }
+  try {
+    const raw = fs.readFileSync(filePath, "utf8");
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error(`Failed to parse ${filename}:`, err.message);
+    return structuredClone(fallback);
+  }
+}
+
+export function writeJson(filename, data) {
+  ensureDir(DATA_DIR);
+  const filePath = path.join(DATA_DIR, filename);
+  const tmpPath = filePath + ".tmp";
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + "\n", "utf8");
+  fs.renameSync(tmpPath, filePath);
+}
+
+const DEFAULT_MODELS = [
+  {
+    id: "model_openai_gpt4o",
+    displayName: "GPT-4o (OpenAI 兼容)",
+    providerType: "openai",
+    providerName: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    apiKey: "",
+    modelName: "gpt-4o",
+    capabilities: { text: true, vision: true, tools: true },
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: "model_deepseek_chat",
+    displayName: "DeepSeek Chat",
+    providerType: "openai",
+    providerName: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    apiKey: "",
+    modelName: "deepseek-chat",
+    capabilities: { text: true, vision: false, tools: true },
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: "model_ollama_local",
+    displayName: "Ollama 本地模型 (Llama 3.2 Vision)",
+    providerType: "openai",
+    providerName: "Ollama",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    apiKey: "ollama",
+    modelName: "llama3.2-vision",
+    capabilities: { text: true, vision: true, tools: true },
+    createdAt: new Date().toISOString()
+  }
+];
+
+const DEFAULT_BOTS = [
+  {
+    id: "bot_general",
+    name: "通用智能助手",
+    avatar: "🤖",
+    description: "日常问答、信息整理、计算与网页查询的全能助手",
+    systemPrompt: "你是智能体工作室（Agent Studio）中的通用智能助手。请使用清晰、简洁、准确的简体中文回答问题。需要时主动调用可用工具、插件、MCP 工具或加载专业技能（load_skill）。",
+    defaultModelId: "model_openai_gpt4o",
+    enabledSkillIds: ["structured-writing"],
+    enabledMcpIds: [],
+    enabledPluginIds: ["time-calc", "web-fetch"],
+    temperature: 0.7,
+    maxSteps: 8,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "bot_vision",
+    name: "视觉分析专家",
+    avatar: "👁️",
+    description: "支持图片上传，擅长商品图审阅、截图解读与细节提取",
+    systemPrompt: "你是一名专业的视觉分析与图像解读专家。用户会上传产品图、设计稿或截图，请你仔细观察构图、文字、色彩与细节，给出条理清晰的中文分析与改进建议。",
+    defaultModelId: "model_openai_gpt4o",
+    enabledSkillIds: ["structured-writing"],
+    enabledMcpIds: [],
+    enabledPluginIds: ["time-calc"],
+    temperature: 0.5,
+    maxSteps: 6,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "bot_ecommerce",
+    name: "跨境运营助手",
+    avatar: "🛍️",
+    description: "专为跨境电商打造，辅助编写卖点、Listing 与选品调研",
+    systemPrompt: "你是一名资深的跨境电商运营专家，熟悉 Amazon、Temu、TikTok Shop 与独立站运营。回答请务实落地，必要时加载电商技能或抓取网页信息辅助分析。",
+    defaultModelId: "model_openai_gpt4o",
+    enabledSkillIds: ["ecommerce-listing", "structured-writing"],
+    enabledMcpIds: [],
+    enabledPluginIds: ["time-calc", "web-fetch"],
+    temperature: 0.7,
+    maxSteps: 8,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  }
+];
+
+const DEFAULT_FOLDERS = [
+  { id: "folder_daily", name: "日常对话", color: "#6366f1", order: 0, createdAt: new Date().toISOString() },
+  { id: "folder_work", name: "工作项目", color: "#10b981", order: 1, createdAt: new Date().toISOString() },
+  { id: "folder_ideas", name: "灵感收藏", color: "#f59e0b", order: 2, createdAt: new Date().toISOString() }
+];
+
+const DEFAULT_SETTINGS = {
+  theme: "light",
+  defaultBotId: "bot_general",
+  globalDisabledPlugins: []
+};
+
+export function getModels() {
+  return readJson("models.json", DEFAULT_MODELS);
+}
+export function saveModels(models) {
+  writeJson("models.json", models);
+}
+export function maskModel(model) {
+  const key = model.apiKey || "";
+  let maskedKey = "";
+  if (key.length > 8) {
+    maskedKey = key.slice(0, 4) + "••••" + key.slice(-4);
+  } else if (key.length > 0) {
+    maskedKey = "••••";
+  }
+  return { ...model, apiKey: undefined, hasApiKey: key.length > 0, maskedApiKey: maskedKey };
+}
+
+export function getBots() {
+  return readJson("bots.json", DEFAULT_BOTS);
+}
+export function saveBots(bots) {
+  writeJson("bots.json", bots);
+}
+
+export function getFolders() {
+  return readJson("folders.json", DEFAULT_FOLDERS);
+}
+export function saveFolders(folders) {
+  writeJson("folders.json", folders);
+}
+
+export function getConversations() {
+  return readJson("conversations.json", []);
+}
+export function saveConversations(convs) {
+  writeJson("conversations.json", convs);
+}
+
+export function getMcpServers() {
+  return readJson("mcp.json", []);
+}
+export function saveMcpServers(servers) {
+  writeJson("mcp.json", servers);
+}
+
+export function getPrimaryBotId() {
+  const bots = getBots();
+  const settings = getSettings();
+  if (settings.primaryBotId === null) return null;
+  if (bots.some((b) => b.id === settings.primaryBotId)) return settings.primaryBotId;
+  if (!settings.primaryBotId && bots.some((b) => b.id === settings.defaultBotId)) return settings.defaultBotId;
+  return bots[0]?.id || null;
+}
+
+export function setPrimaryBotId(id) {
+  const settings = getSettings();
+  settings.primaryBotId = id;
+  saveSettings(settings);
+}
+
+export function getBotPreviews() {
+  const previews = {};
+  for (const c of getConversations()) {
+    if (c.isGroup) continue;
+    const messages = c.messages || [];
+    if (!messages.length) continue;
+    const last = messages[messages.length - 1];
+    const time = last.createdAt || c.updatedAt || c.createdAt || "";
+    const prev = previews[c.botId];
+    if (prev && new Date(prev.updatedAt).getTime() > new Date(time).getTime()) continue;
+    let text = String(last.content || "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/[*#>~`]+/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text && last.images?.length) text = "[图片]";
+    if (!text && last.toolCalls?.length) text = "[工具调用]";
+    previews[c.botId] = { conversationId: c.id, text: text.slice(0, 120), updatedAt: time };
+  }
+  return previews;
+}
+
+export function getSettings() {
+  return readJson("settings.json", DEFAULT_SETTINGS);
+}
+export function saveSettings(settings) {
+  writeJson("settings.json", settings);
+}

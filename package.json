@@ -1,0 +1,37 @@
+{
+  "name": "blubbo",
+  "version": "1.0.0",
+  "description": "Blubbo - 本地运行的多模型智能体聊天应用 / Local multi-model AI agent chat app",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "build:client": "vite build --config client/vite.config.js",
+    "dev:client": "vite --config client/vite.config.js",
+    "dev:mock": "node dev/mock-openai-server.js",
+    "test:e2e": "node dev/e2e-test.js",
+    "test:workspace": "node dev/workspace-test.js"
+  },
+  "dependencies": {
+    "@fontsource/playfair-display": "^6.0.1",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "marked": "^15.0.12",
+    "pdf-parse": "^1.1.1",
+    "pdfjs-dist": "^4.10.38",
+    "playwright-core": "^1.59.1",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.5.2",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "vite": "^6.3.5"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

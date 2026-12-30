@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blubbo — 本地多模型 AI 智能体 / Local AI Agent</title>
+<meta name="description" content="Blubbo：在本机运行的多模型 AI 智能体聊天应用。A locally hosted multi-model AI agent chat app.">
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f6;color:#242424;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+header,main,footer{max-width:960px;margin:auto;padding-left:24px;padding-right:24px}
+header{display:flex;align-items:center;justify-content:space-between;padding-top:20px;padding-bottom:20px;border-bottom:1px solid #e3e3e0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;color:inherit;text-decoration:none}
+.brand img{width:36px;height:36px}
+a{color:#242424}
+button,.button{font:inherit;cursor:pointer;border:1px solid #d4d4d0;background:#fff;color:#242424;border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-block}
+button:hover,.button:hover{background:#ececea}
+.primary{background:#242424;color:#fff;border-color:#242424}
+.primary:hover{background:#444}
+.hero{padding:64px 0 36px}
+h1{font-size:clamp(36px,6vw,56px);line-height:1.15;margin:0 0 18px;letter-spacing:-1px}
+.lead{font-size:19px;color:#555;margin:0 0 8px;max-width:700px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.card{background:#fff;border:1px solid #e3e3e0;border-radius:12px;padding:22px;margin:16px 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+h2{font-size:24px;margin:0}h3{font-size:17px;margin:0}
+pre{margin:0;background:#f3f3f1;border:1px solid #e5e5e2;border-radius:8px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:32px 0}
+.features .card{margin:0}
+.features p,.muted{color:#626260;font-size:14px;margin:8px 0 0}
+footer{border-top:1px solid #e3e3e0;padding-top:24px;padding-bottom:32px;color:#626260;font-size:14px}
+:focus-visible{outline:2px solid #242424;outline-offset:2px}
+@media(max-width:700px){.features{grid-template-columns:1fr}.hero{padding-top:40px}}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="./"><img src="icon.png" alt="">Blubbo</a>
+<button id="lang" type="button" aria-label="Switch language">English</button>
+</header>
+<main>
+<section class="hero">
+<h1 data-zh="在自己的电脑上使用 AI 智能体" data-en="Your AI agents, on your own computer">在自己的电脑上使用 AI 智能体</h1>
+<p class="lead" data-zh="Blubbo 将多个模型、自定义 Bot、技能、MCP 和插件整合到一个本地应用中。" data-en="Blubbo brings multiple models, custom bots, skills, MCP, and plugins together in one local app.">Blubbo 将多个模型、自定义 Bot、技能、MCP 和插件整合到一个本地应用中。</p>
+<div class="actions">
+<a class="button primary" href="https://github.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/archive/refs/heads/main.zip" data-zh="下载 ZIP" data-en="Download ZIP">下载 ZIP</a>
+<a class="button" href="https://github.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}" data-zh="查看 GitHub 和使用文档" data-en="GitHub and documentation">查看 GitHub 和使用文档</a>
+</div>
+</section>
+<section id="install">
+<h2 data-zh="一键安装" data-en="One-line install">一键安装</h2>
+<p class="muted" data-zh="需要 Node.js 22.12.0 或更高版本。再次运行同一命令即可更新，已有数据会保留。" data-en="Requires Node.js 22.12.0 or later. Run the same command again to update while keeping your data.">需要 Node.js 22.12.0 或更高版本。再次运行同一命令即可更新，已有数据会保留。</p>
+<div class="card">
+<div class="row"><h3>Windows PowerShell</h3><button type="button" class="copy" data-target="win" data-zh="复制" data-en="Copy">复制</button></div>
+<pre><code id="win">irm https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/install.ps1 | iex</code></pre>
+</div>
+<div class="card">
+<div class="row"><h3>macOS / Linux</h3><button type="button" class="copy" data-target="unix" data-zh="复制" data-en="Copy">复制</button></div>
+<pre><code id="unix">curl -fsSL https://raw.githubusercontent.com/{{GITHUB_OWNER}}/{{GITHUB_REPO}}/main/install.sh | bash</code></pre>
+</div>
+<p class="muted" data-zh="手动安装：下载并解压 ZIP，在文件夹中运行 npm install 和 npm start，然后打开 http://127.0.0.1:8795。Windows 也可以双击 启动Blubbo.bat。" data-en="Manual installation: download and extract the ZIP, run npm install and npm start in the folder, then open http://127.0.0.1:8795. On Windows, you can also double-click 启动Blubbo.bat.">手动安装：下载并解压 ZIP，在文件夹中运行 npm install 和 npm start，然后打开 http://127.0.0.1:8795。Windows 也可以双击 启动Blubbo.bat。</p>
+</section>
+<section class="features">
+<div class="card"><h3 data-zh="多模型与多媒体" data-en="Models and media">多模型与多媒体</h3><p data-zh="连接 OpenAI、Anthropic、Gemini 或兼容服务，进行文字对话、识图以及图片和视频生成。" data-en="Connect OpenAI, Anthropic, Gemini, or compatible services for chat, vision, image generation, and video generation.">连接 OpenAI、Anthropic、Gemini 或兼容服务，进行文字对话、识图以及图片和视频生成。</p></div>
+<div class="card"><h3 data-zh="协作与自动化" data-en="Collaboration and automation">协作与自动化</h3><p data-zh="为 Bot 设置人设，组织群聊，运行定时任务，并把项目文件保存在指定文件夹。" data-en="Give bots personas, organize group chats, run scheduled tasks, and work in dedicated project folders.">为 Bot 设置人设，组织群聊，运行定时任务，并把项目文件保存在指定文件夹。</p></div>
+<div class="card"><h3 data-zh="浏览器、资料库与桌宠" data-en="Browser, library, and pet">浏览器、资料库与桌宠</h3><p data-zh="在应用内查看 Bot 操作的网页，管理文件，或与页面中的卡通桌宠聊天。" data-en="Watch your bot use a local browser, manage files, and chat with the cartoon pet inside the app.">在应用内查看 Bot 操作的网页，管理文件，或与页面中的卡通桌宠聊天。</p></div>
+</section>
+</main>
+<footer>Blubbo · MIT License</footer>
+<script>
+let lang='zh';
+document.getElementById('lang').addEventListener('click',()=>{
+ lang=lang==='zh'?'en':'zh';
+ document.documentElement.lang=lang==='zh'?'zh-CN':'en';
+ document.querySelectorAll('[data-zh]').forEach(el=>el.textContent=el.getAttribute('data-'+lang));
+ document.getElementById('lang').textContent=lang==='zh'?'English':'中文';
+});
+async function copyText(text){
+ if(navigator.clipboard&&window.isSecureContext){
+  try{await navigator.clipboard.writeText(text);return true;}catch{}
+ }
+ const area=document.createElement('textarea');
+ area.value=text;area.style.position='fixed';area.style.opacity='0';
+ document.body.appendChild(area);area.select();
+ let ok=false;
+ try{ok=document.execCommand('copy');}catch{}
+ area.remove();return ok;
+}
+document.querySelectorAll('.copy').forEach(button=>{
+ button.addEventListener('click',async()=>{
+  const ok=await copyText(document.getElementById(button.dataset.target).textContent);
+  button.textContent=ok?(lang==='zh'?'已复制':'Copied'):(lang==='zh'?'复制失败，请手动复制':'Copy failed');
+  setTimeout(()=>{button.textContent=button.getAttribute('data-'+lang);},1800);
+ });
+});
+</script>
+</body>
+</html>

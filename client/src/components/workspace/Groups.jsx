@@ -1,0 +1,194 @@
+import React, { useEffect, useRef, useState } from "react";
+import { marked } from "marked";
+import { Plus, Send, Square, Pencil, Trash2 } from "lucide-react";
+import BotAvatar from "../BotAvatar.jsx";
+import { req, useResource, Header, Empty, ErrorBox } from "./common.jsx";
+
+export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGroupChange }) {
+  const r = useResource("/groups", [], 0);
+  const [selected, setSelected] = useState(initialGroupId || null);
+  const [form, setForm] = useState(null);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [live, setLive] = useState(null);
+  const abort = useRef(null);
+  const end = useRef(null);
+  const group = r.data.find((g) => g.id === selected) || null;
+
+  useEffect(() => {
+    if (!selected && r.data.length) setSelected(initialGroupId || r.data[0].id);
+  }, [r.data, selected, initialGroupId]);
+
+  useEffect(() => {
+    onActiveGroupChange?.(group ? { id: group.id, title: group.title, participantBotIds: group.participantBotIds || [] } : null);
+  }, [group?.id, group?.title, group?.participantBotIds?.join(","), onActiveGroupChange]);
+
+  useEffect(() => {
+    if (!group?.running || live) return;
+    const t = setInterval(r.reload, 1500);
+    return () => clearInterval(t);
+  }, [group?.running, live, r.reload]);
+
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [group?.messages?.length, live?.text, selected]);
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  async function saveForm(e) {
+    e.preventDefault();
+    try {
+      setError("");
+      if (form.id) await req("/groups/" + form.id, "PUT", form);
+      else {
+        const g = await req("/groups", "POST", form);
+        setSelected(g.id);
+      }
+      setForm(null);
+      await r.reload();
+    } catch (err) { setError(err.message); }
+  }
+
+  async function send(e) {
+    e?.preventDefault();
+    if (!group || !input.trim() || live || group.running) return;
+    const content = input.trim();
+    const id = group.id;
+    setInput(""); setError("");
+    const controller = new AbortController();
+    abort.current = controller;
+    setLive({ groupId: id, botId: null, text: "", tools: [] });
+    let ended = false;
+    try {
+      const res = await fetch("/api/groups/" + id + "/messages", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }), signal: controller.signal
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "发送失败");
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "", event = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) {
+            const data = JSON.parse(line.slice(5));
+            if (event === "user_message" || event === "bot_message") {
+              r.setData((prev) => prev.map((g) => g.id === id && !g.messages.some((m) => m.id === data.message.id)
+                ? { ...g, messages: [...g.messages, data.message] } : g));
+              if (event === "bot_message") setLive({ groupId:id, botId:null, text:"", tools:[] });
+            } else if (event === "bot_start") {
+              setLive({ groupId:id, botId:data.botId, text:"", tools:[] });
+            } else if (event === "delta") {
+              setLive((p) => ({ ...p, text:(p?.text || "") + data.text }));
+            } else if (event === "tool_call_start") {
+              setLive((p) => ({ ...p, tools:[...(p?.tools || []), data] }));
+            } else if (event === "tool_call_result") {
+              setLive((p) => ({ ...p, tools:(p?.tools || []).map((t)=>t.id===data.id ? data : t) }));
+            } else if (event === "error" || event === "bot_error") {
+              setError((p) => [p, data.error].filter(Boolean).join("\n"));
+            } else if (event === "group_done") ended = true;
+          }
+        }
+      }
+      if (!ended && !controller.signal.aborted) setError("群聊连接已中断，请检查日志。");
+    } catch (err) {
+      if (err.name !== "AbortError") setError(err.message);
+    } finally {
+      setLive(null);
+      abort.current = null;
+      await r.reload();
+      onChanged?.();
+    }
+  }
+
+  async function stop() {
+    if (!group) return;
+    try { await req("/groups/" + group.id + "/stop", "POST"); }
+    catch (err) { setError(err.message); }
+  }
+
+  async function remove() {
+    if (!group || !confirm("确定删除群聊「" + group.title + "」？")) return;
+    try {
+      await req("/groups/" + group.id, "DELETE");
+      setSelected(null);
+      await r.reload();
+    } catch(err) { setError(err.message); }
+  }
+
+  const running = Boolean(live || group?.running);
+  return <div className="ws-groups">
+    <Header title={<>群聊 <span className="badge">Beta</span></>} description="让多个智能体在同一对话中依次回复，后发言的智能体可以看到之前的消息。">
+      <button className="btn btn-primary" disabled={running} onClick={() => setForm({ title:"", participantBotIds:bots.slice(0,2).map(b=>b.id) })}><Plus size={15}/>新建群聊</button>
+    </Header>
+    <ErrorBox>{error || r.error}</ErrorBox>
+    {form && <form className="card ws-form" onSubmit={saveForm}>
+      <strong>{form.id ? "编辑群聊" : "新建群聊"}</strong>
+      <input className="text-input" aria-label="群聊名称" placeholder="群聊名称" value={form.title} onChange={(e)=>setForm({...form,title:e.target.value})} required autoFocus/>
+      <div className="ws-muted">选择 2–8 个智能体，按勾选顺序回复。</div>
+      <div className="checkbox-row">{bots.map(b=>{
+        const checked=form.participantBotIds.includes(b.id);
+        return <label key={b.id} className={"checkbox-pill "+(checked?"checked":"")}>
+          <input type="checkbox" checked={checked} onChange={()=>setForm({...form,participantBotIds:checked?form.participantBotIds.filter(id=>id!==b.id):[...form.participantBotIds,b.id]})}/>
+          <BotAvatar bot={b} size={22}/>{b.name}
+        </label>;
+      })}</div>
+      <div className="ws-actions end"><button type="button" className="btn" onClick={()=>setForm(null)}>取消</button><button className="btn btn-primary" disabled={form.participantBotIds.length<2||form.participantBotIds.length>8}>保存群聊</button></div>
+    </form>}
+    <div className="group-layout">
+      <div className="group-list">
+        {!r.data.length && <div className="ws-muted" style={{padding:12}}>暂无群聊</div>}
+        {r.data.map(g=><button key={g.id} disabled={Boolean(live && live.groupId!==g.id)} className={"group-list-item "+(selected===g.id?"active":"")} onClick={()=>{setSelected(g.id);setError("");}}>
+          <strong>{g.title}</strong><span className="ws-muted">{g.participantBotIds.length} 个智能体 · {g.messages.length} 条消息</span>
+        </button>)}
+      </div>
+      <div className="group-chat card">
+        {!group ? <Empty>创建一个群聊，邀请多个智能体一起讨论。</Empty> : <>
+          <div className="group-chat-header">
+            <div><strong>{group.title}</strong><div className="ws-actions ws-mt">{group.participantBotIds.map(id=>{
+              const b=bots.find(x=>x.id===id);
+              return b?<span className="ws-check" key={id}><BotAvatar bot={b} size={20}/><span className="ws-muted">{b.name}</span></span>:null;
+            })}</div></div>
+            <div className="ws-actions">
+              <button className="icon-btn" title="编辑群聊" disabled={running} onClick={()=>setForm({id:group.id,title:group.title,participantBotIds:[...group.participantBotIds]})}><Pencil size={15}/></button>
+              <button className="icon-btn danger" title="删除群聊" disabled={running} onClick={remove}><Trash2 size={15}/></button>
+            </div>
+          </div>
+          <div className="group-messages">
+            {!group.messages.length && <Empty>发送消息，开始群聊讨论。</Empty>}
+            {group.messages.map(m=>{
+              const b=bots.find(x=>x.id===m.botId);
+              return <div key={m.id} className={"group-message "+m.role}>
+                {m.role==="assistant" && <BotAvatar bot={b || {id:m.botId}} size={30}/>}
+                <div className="group-message-content">
+                  <div className="ws-muted">{m.role==="user"?"我":(b?.name || m.botName || "智能体")}</div>
+                  {!!m.toolCalls?.length && <details className="ws-muted"><summary>{m.toolCalls.length} 次工具调用</summary>{m.toolCalls.map((t,i)=><pre className="tool-pre" key={i}>{t.name+"\n"+JSON.stringify(t.result,null,2)}</pre>)}</details>}
+                  {m.role==="user"?<div className="msg-bubble ws-pre">{m.content}</div>:<div className="msg-bubble markdown-body" dangerouslySetInnerHTML={{__html:marked.parse(m.content||"")}}/>}
+                </div>
+              </div>;
+            })}
+            {live && live.groupId===group.id && <div className="group-message assistant">
+              {live.botId && <BotAvatar bot={bots.find(b=>b.id===live.botId)} size={30}/>}
+              <div className="group-message-content"><div className="ws-muted">{bots.find(b=>b.id===live.botId)?.name || "正在处理…"}</div><div className="msg-bubble ws-pre">{live.text || (live.tools.length ? "正在调用工具："+live.tools.map(t=>t.name).join("、") : "思考中…")}</div></div>
+            </div>}
+            <div ref={end}/>
+          </div>
+          <form className="composer-box group-composer" onSubmit={send}>
+            <div className="composer-line">
+              <textarea className="composer-textarea" aria-label="群聊消息" rows={1} placeholder="发送消息…" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}}/>
+              {running?<button type="button" className="round-send" title="停止群聊" onClick={stop}><Square size={13}/></button>:<button className="round-send" title="发送群聊消息" disabled={!input.trim()}><Send size={15}/></button>}
+            </div>
+          </form>
+        </>}
+      </div>
+    </div>
+  </div>;
+}

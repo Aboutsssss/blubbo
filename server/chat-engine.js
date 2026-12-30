@@ -1,0 +1,629 @@
+import {
+  getBots,
+  getConversations,
+  getModels,
+  getSettings,
+  saveConversations,
+  uid
+} from "./store.js";
+import { getSkillByName, listSkills } from "./skills.js";
+import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
+import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
+import { streamCompletion } from "./llm.js";
+import { addLog, addMemory, addUsage, memoryPrompt } from "./monitor.js";
+import { saveFileBuffer, parseDataUrl, extractText, getFile, readFileBuffer } from "./files.js";
+import { generateImage, generateVideo, resolveMediaModel, resolveVisionModel, mediaAttachment, modelTypeOf } from "./media.js";
+import { registerAgentTools, gateNetwork, listTree } from "./agent-tools.js";
+import { getProjects } from "./projects.js";
+import { registerBrowserTools } from "./browser-tools.js";
+import { resolveSlashCommands } from "./slash.js";
+
+function estimateTokens(value) {
+  const text = typeof value === "string" ? value : JSON.stringify(value || "");
+  let cjk = 0;
+  let other = 0;
+  for (const ch of text) {
+    if (/[\u3400-\u9fff]/.test(ch)) cjk++;
+    else other++;
+  }
+  return Math.ceil(cjk + other / 4);
+}
+
+function buildSkillsPrompt(enabledSkills) {
+  if (!enabledSkills.length) return "";
+  const lines = [
+    "",
+    "<available_skills>",
+    "以下专业技能已启用。当用户任务匹配某项技能的描述时，请调用 load_skill 工具读取完整指南后再作答："
+  ];
+  for (const sk of enabledSkills) {
+    lines.push(`- ${sk.name}: ${sk.description || "无描述"}`);
+  }
+  lines.push("</available_skills>");
+  return lines.join("\n");
+}
+
+const activeConversations = new Set();
+
+export async function runChatTurn(options) {
+  const { conversationId, groupLock } = options;
+  if (!groupLock) {
+    if (activeConversations.has(conversationId)) throw new Error("当前对话正在生成回复，请稍后再试");
+    activeConversations.add(conversationId);
+  }
+  try {
+    return await executeChatTurn({ ...options, sendEvent: options.sendEvent || (() => {}) });
+  } catch (err) {
+    addLog({
+      type: "chat",
+      level: err.name === "AbortError" ? "warn" : "error",
+      conversationId,
+      message: err.name === "AbortError" ? "对话已停止" : "对话失败：" + err.message
+    });
+    throw err;
+  } finally {
+    if (!groupLock) activeConversations.delete(conversationId);
+  }
+}
+
+export function lockConversation(id) {
+  if (activeConversations.has(id)) throw new Error("当前对话正在生成回复，请稍后再试");
+  activeConversations.add(id);
+}
+export function unlockConversation(id) {
+  activeConversations.delete(id);
+}
+
+async function executeChatTurn({
+  conversationId,
+  userText,
+  images = [],
+  overrideModelId,
+  signal,
+  sendEvent,
+  actingBotId,
+  group = false,
+  attachments = [],
+  mode = "chat"
+}) {
+  const conversations = getConversations();
+  const convIdx = conversations.findIndex((c) => c.id === conversationId);
+  if (convIdx === -1) throw new Error("对话不存在");
+  const conv = conversations[convIdx];
+
+  const bots = getBots();
+  const bot = group ? bots.find((b) => b.id === actingBotId) : (bots.find((b) => b.id === conv.botId) || bots[0]);
+  if (!bot) throw new Error("未找到可用的智能体 (Bot)");
+
+  const models = getModels();
+  const modelId = group ? bot.defaultModelId : (overrideModelId || conv.modelId || bot.defaultModelId);
+  let model = models.find((m) => m.id === modelId) || models.find((m) => modelTypeOf(m) === "chat") || models[0];
+  if (!model) throw new Error("请先在设置中添加至少一个模型");
+  if (modelTypeOf(model) !== "chat") {
+    model = models.find((m) => m.id === bot.defaultModelId && modelTypeOf(m) === "chat") || models.find((m) => modelTypeOf(m) === "chat") || model;
+  }
+
+  const incomingImages = Array.isArray(images) ? images : [];
+  const incomingFiles = Array.isArray(attachments) ? attachments : [];
+  const allIncoming = [...incomingImages, ...incomingFiles];
+  const savedAttachments = [];
+  if (!group) {
+    for (const att of allIncoming) {
+      const parsed = parseDataUrl(att.dataUrl);
+      if (!parsed) continue;
+      const saved = saveFileBuffer(parsed.buffer, {
+        name: att.name || "file",
+        mimeType: att.mimeType || parsed.mimeType,
+        source: "upload",
+        conversationId,
+        botId: bot.id
+      });
+      const entry = { fileId: saved.id, kind: saved.kind, name: saved.name, mimeType: saved.mimeType, url: "/api/files/" + saved.id + "/content", size: saved.size };
+      if (saved.kind === "image") entry.dataUrl = att.dataUrl;
+      else {
+        const ex = await extractText(parsed.buffer, saved.mimeType, saved.name);
+        entry.extracted = Boolean(ex.text);
+        entry.extractNote = ex.error ? "解析失败：" + ex.error : ex.unsupported ? "暂不支持解析此文件类型" : ex.truncated ? "内容过长，已截取前 40000 字符" : "";
+      }
+      savedAttachments.push(entry);
+    }
+  }
+  const turnImages = savedAttachments.filter((a) => a.kind === "image");
+
+  let genMode = mode === "image" || mode === "video" ? mode : null;
+  let genPrompt = String(userText || "");
+  const slash = genPrompt.match(/^\/(image|img|video|vid)\s*([\s\S]*)$/i);
+  if (!group && slash) {
+    genMode = /^i/i.test(slash[1]) ? "image" : "video";
+    genPrompt = slash[2].trim();
+  }
+  if (!group && genMode) {
+    await runMediaTurn({ conversations, bot, genMode, genPrompt, savedAttachments, signal, sendEvent, conversationId });
+    return;
+  }
+
+  let visionNote = "";
+  if (turnImages.length > 0 && !model.capabilities?.vision) {
+    const vm = resolveVisionModel(bot, model);
+    if (!vm) {
+      throw new Error("当前模型不支持视觉，且没有配置可用的视觉模型。请在设置 → 模型中添加视觉模型，或指定默认视觉模型。");
+    }
+    visionNote = "已自动切换到视觉模型「" + vm.displayName + "」查看图片";
+    model = vm;
+  }
+
+  // Append user message
+  if (!group) {
+  const userMsg = {
+    id: uid("msg"),
+    role: "user",
+    content: String(userText || ""),
+    images: turnImages.map((img) => ({
+      name: img.name || "image.png",
+      mimeType: img.mimeType || "image/png",
+      dataUrl: img.dataUrl,
+      fileId: img.fileId,
+      url: img.url
+    })),
+    attachments: savedAttachments.filter((a) => a.kind !== "image").map(({ dataUrl, ...a }) => a),
+    createdAt: new Date().toISOString()
+  };
+  conv.messages.push(userMsg);
+  conv.modelId = model.id;
+  conv.updatedAt = new Date().toISOString();
+
+  // Auto-title on first user message
+  if (conv.messages.filter((m) => m.role === "user").length === 1 && (!conv.title || conv.title === "新对话")) {
+    const clean = (userMsg.content || "图片对话").replace(/\s+/g, " ").trim();
+    conv.title = clean.slice(0, 26) + (clean.length > 26 ? "…" : "");
+  }
+  saveConversations(conversations);
+  sendEvent("user_message", { message: userMsg, title: conv.title });
+  }
+
+  // Gather skills, plugins, MCP tools
+  const settings = getSettings();
+  const allSkills = listSkills();
+  const enabledSkillSet = new Set(bot.enabledSkillIds || []);
+  const enabledSkills = allSkills.filter((s) => enabledSkillSet.has(s.id) || enabledSkillSet.has(s.name));
+
+  const tools = [];
+  const toolRegistry = new Map();
+
+  if (enabledSkills.length > 0) {
+    const loadSkillTool = {
+      fullName: "load_skill",
+      source: "skill",
+      sourceName: "技能库",
+      description: "按名称加载已启用技能的完整 SKILL.md 操作指南",
+      parameters: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "要加载的技能名称（来自 available_skills 列表）"
+          }
+        },
+        required: ["name"]
+      }
+    };
+    tools.push(loadSkillTool);
+    toolRegistry.set("load_skill", {
+      kind: "skill",
+      sourceName: "技能库",
+      async run(args) {
+        const sk = getSkillByName(args?.name);
+        if (!sk) return { error: `未找到技能: ${args?.name}` };
+        if (!enabledSkillSet.has(sk.id) && !enabledSkillSet.has(sk.name)) {
+          return { error: `技能 "${sk.name}" 未在此智能体中启用` };
+        }
+        return { name: sk.name, description: sk.description, instructions: sk.instructions };
+      }
+    });
+  }
+
+  const pluginTools = getPluginToolsForBot(bot.enabledPluginIds || [], settings.globalDisabledPlugins || []);
+  for (const pt of pluginTools) {
+    tools.push({
+      fullName: pt.fullName,
+      source: "plugin",
+      sourceName: pt.pluginName,
+      description: `[插件:${pt.pluginName}] ${pt.description}`,
+      parameters: pt.parameters
+    });
+    toolRegistry.set(pt.fullName, {
+      kind: "plugin",
+      sourceName: pt.pluginName,
+      displayName: pt.name,
+      async run(args) {
+        if (/fetch|http|web/i.test(pt.fullName)) {
+          const allowed = await gateNetwork({ conv, settings, sendEvent, signal, bot, url: args?.url || pt.fullName });
+          if (!allowed) return { denied: true, error: "用户拒绝访问网络" };
+        }
+        return await executePluginTool(pt.fullName, args);
+      }
+    });
+  }
+
+  const mcpTools = await getMcpToolsForBot(bot.enabledMcpIds || []);
+  for (const mt of mcpTools) {
+    tools.push({
+      fullName: mt.fullName,
+      source: "mcp",
+      sourceName: mt.serverName,
+      description: `[MCP:${mt.serverName}] ${mt.description}`,
+      parameters: mt.parameters
+    });
+    toolRegistry.set(mt.fullName, {
+      kind: "mcp",
+      sourceName: mt.serverName,
+      displayName: mt.name,
+      async run(args) {
+        return await callMcpTool(mt.serverId, mt.name, args);
+      }
+    });
+  }
+
+  const agentCtx = registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot });
+  const generatedMedia = [];
+  registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia });
+
+  const memoryTool = {
+    fullName: "save_memory",
+    source: "memory",
+    sourceName: "长期记忆",
+    description: "为当前智能体保存一条长期记忆。当用户要求记住某些信息，或分享了有助于后续对话的稳定偏好时使用。不要保存密码或 API 密钥。",
+    parameters: {
+      type: "object",
+      properties: { content: { type: "string", description: "要记住的简短内容" } },
+      required: ["content"]
+    }
+  };
+  tools.push(memoryTool);
+
+  const hasImageModel = Boolean(resolveMediaModel("image", bot));
+  const hasVideoModel = Boolean(resolveMediaModel("video", bot));
+  if (hasImageModel) {
+    tools.push({
+      fullName: "generate_image", source: "media", sourceName: "生图模型",
+      description: "根据文字描述生成图片。当用户要求画图、生成图片、设计海报或插图时调用。生成的图片会直接显示在对话中并保存到文件库。",
+      parameters: { type: "object", properties: { prompt: { type: "string", description: "图片描述" }, size: { type: "string", description: "可选尺寸，如 1024x1024" } }, required: ["prompt"] }
+    });
+    toolRegistry.set("generate_image", {
+      kind: "media", sourceName: "生图模型", displayName: "generate_image",
+      async run(args) {
+        const m = resolveMediaModel("image", bot);
+        sendEvent("media_progress", { kind: "image", status: "running", progress: 10, message: "正在生成图片…", modelName: m?.displayName });
+        const files = await generateImage({ prompt: args?.prompt, size: args?.size, model: m, meta: { conversationId, botId: bot.id }, signal });
+        const media = files.map(mediaAttachment);
+        generatedMedia.push(...media);
+        sendEvent("media_ready", { kind: "image", media });
+        return { ok: true, files: media.map((x) => ({ fileId: x.fileId, name: x.name, url: x.url })), note: "图片已生成并展示给用户" };
+      }
+    });
+  }
+  if (hasVideoModel) {
+    tools.push({
+      fullName: "generate_video", source: "media", sourceName: "生视频模型",
+      description: "根据文字描述生成短视频。当用户要求生成视频、动画或短片时调用。生成需要等待，完成后视频会显示在对话中并保存到文件库。",
+      parameters: { type: "object", properties: { prompt: { type: "string", description: "视频内容描述" }, seconds: { type: "string", description: "可选时长（秒）" } }, required: ["prompt"] }
+    });
+    toolRegistry.set("generate_video", {
+      kind: "media", sourceName: "生视频模型", displayName: "generate_video",
+      async run(args) {
+        const m = resolveMediaModel("video", bot);
+        const file = await generateVideo({
+          prompt: args?.prompt, seconds: args?.seconds, model: m, meta: { conversationId, botId: bot.id }, signal,
+          onProgress: (pr) => sendEvent("media_progress", { kind: "video", modelName: m?.displayName, ...pr, file: undefined })
+        });
+        const media = [mediaAttachment(file)];
+        generatedMedia.push(...media);
+        sendEvent("media_ready", { kind: "video", media });
+        return { ok: true, files: media.map((x) => ({ fileId: x.fileId, name: x.name, url: x.url })), note: "视频已生成并展示给用户" };
+      }
+    });
+  }
+
+  toolRegistry.set("save_memory", {
+    kind: "memory",
+    sourceName: "长期记忆",
+    displayName: "save_memory",
+    async run(args) {
+      const item = addMemory(bot.id, args?.content, "model");
+      return { saved: true, id: item.id, content: item.content };
+    }
+  });
+
+  let systemPrompt = (bot.systemPrompt || "") + buildSkillsPrompt(enabledSkills) + memoryPrompt(bot.id);
+  systemPrompt += "\n\n你可以使用本机工具 run_command、read_file、write_file、list_dir。当前权限模式：" + agentCtx.mode + "。";
+  if (bot.browserEnabled === true) {
+    systemPrompt += "\n你可以使用本地浏览器工具：browser_open 打开网页，browser_get_text 读取页面文字，browser_click 点击元素，browser_type 输入文字，browser_screenshot 截图（截图会自动显示在对话中），browser_close 关闭浏览器。需要查看网页时请使用这些工具，不要编造网页内容。";
+  }
+  const project = conv.projectId ? getProjects().find((p) => p.id === conv.projectId) : null;
+  if (project) {
+    systemPrompt += "\n当前项目：" + project.name + "\n项目文件夹：" + project.folderPath;
+    if (project.description) systemPrompt += "\n项目说明：" + project.description;
+  }
+  if (agentCtx.workspace) {
+    systemPrompt += "\n当前会话工作区：" + agentCtx.workspace + "\n工作区文件：\n" + listTree(agentCtx.workspace);
+  }
+  if (hasImageModel || hasVideoModel) {
+    systemPrompt += "\n\n你可以使用" + [hasImageModel ? " generate_image 生成图片" : "", hasVideoModel ? " generate_video 生成视频" : ""].filter(Boolean).join("、") + "。生成结果会自动展示给用户，回复中简要说明即可，不要编造链接。";
+  }
+  if (group) {
+    const participants = bots.filter((b) => (conv.participantBotIds || []).includes(b.id)).map((b) => b.name);
+    systemPrompt += "\n\n你正在参与群聊。当前你的身份是「" + bot.name + "」，其他参与者：" + participants.filter((n) => n !== bot.name).join("、") + "。请以自己的身份回答，可以参考其他智能体之前的发言。";
+  }
+
+  const slashCommands = await resolveSlashCommands(bot, userText);
+  if (slashCommands.prompt) systemPrompt += "\n" + slashCommands.prompt;
+  const pendingSlashTools = slashCommands.tools.filter((name) => toolRegistry.has(name));
+
+  // Working message history for the multi-step tool loop
+  const workingMessages = await Promise.all(conv.messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map(async (m) => {
+      if (group && m.role === "assistant" && m.botId !== bot.id) {
+        return { role: "user", content: "[" + (m.botName || "其他智能体") + "] " + m.content };
+      }
+
+      let content = m.content || "";
+      if (m.role === "user" && Array.isArray(m.attachments) && m.attachments.length) {
+        for (const a of m.attachments) {
+          const r = a.fileId ? getFile(a.fileId) : null;
+          const buf = r ? readFileBuffer(a.fileId) : null;
+          if (!buf) { content += "\n\n[附件 " + a.name + " 已被删除]"; continue; }
+          const ex = await extractText(buf.buffer, r.mimeType, r.name);
+          content += "\n\n<attachment name=\"" + a.name + "\">\n" + (ex.text || "（无法提取文本：" + (a.extractNote || "不支持的类型") + "）") + "\n</attachment>";
+        }
+      }
+      let imgs = m.images;
+      if (!model.capabilities?.vision && m.images?.length) {
+        content += "\n[此消息包含 " + m.images.length + " 张图片，当前模型无法查看]";
+        imgs = undefined;
+      }
+      return { role: m.role, content, images: imgs };
+    }));
+
+  const maxSteps = Math.min(Math.max(Number(bot.maxSteps) || 8, 1), 20);
+  const allToolRecords = [];
+  let finalText = "";
+
+  for (let step = 0; step < maxSteps; step++) {
+    if (signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
+    let stepText = "";
+    const started = Date.now();
+    let usage = null;
+    let result;
+    try {
+      result = await streamCompletion({
+        model,
+        systemPrompt,
+        messages: workingMessages,
+        tools,
+        temperature: bot.temperature,
+        forcedTool: pendingSlashTools[0] || null,
+        reasoningEffort: conv.reasoningEffort || settings.reasoningEffort || "",
+        signal,
+        onUsage(u) { usage = u; },
+        onDelta(chunk) {
+          stepText += chunk;
+          finalText += chunk;
+          sendEvent("delta", { text: chunk });
+        }
+      });
+    } catch (err) {
+      if (usage || stepText) recordUsage(usage, true);
+      addLog({
+        type: "request", level: "error", modelId: model.id, modelName: model.displayName,
+        botId: bot.id, botName: bot.name, conversationId,
+        durationMs: Date.now() - started, message: "模型请求失败：" + (model.apiKey ? String(err.message).split(model.apiKey).join("***") : err.message)
+      });
+      throw err;
+    }
+    const requestedUsage = recordUsage(usage, false);
+    addLog({
+      type: "request", level: "info", modelId: model.id, modelName: model.displayName,
+      botId: bot.id, botName: bot.name, conversationId,
+      durationMs: Date.now() - started,
+      message: "模型请求完成，" + requestedUsage.totalTokens + " tokens" + (requestedUsage.estimated ? "（估算）" : "")
+    });
+
+    function recordUsage(u, failed) {
+      if (!u && failed && !stepText) return;
+      const estimated = !u;
+      const promptTokens = u ? u.promptTokens : estimateTokens({ system: systemPrompt, messages: workingMessages.map(({ images, ...m }) => m), tools });
+      const completionTokens = u ? u.completionTokens : estimateTokens(stepText + JSON.stringify(result?.toolCalls || []));
+      const item = {
+        modelId: model.id, modelName: model.displayName, botId: bot.id, botName: bot.name,
+        conversationId, promptTokens, completionTokens,
+        totalTokens: u?.totalTokens ?? promptTokens + completionTokens,
+        estimated, failed: Boolean(failed)
+      };
+      addUsage(item);
+      return item;
+    }
+
+    const toolCalls = result.toolCalls || [];
+    if (toolCalls.length === 0) {
+      break;
+    }
+
+    // Record assistant message with rawToolCalls in working history
+    workingMessages.push({
+      role: "assistant",
+      content: stepText || "",
+      rawToolCalls: toolCalls.map((tc) => ({
+        id: tc.id,
+        type: "function",
+        function: { name: tc.name, arguments: tc.argumentsRaw || "{}" }
+      }))
+    });
+
+    // Execute each tool call
+    for (const tc of toolCalls) {
+      const pendingIndex = pendingSlashTools.indexOf(tc.name);
+      if (pendingIndex >= 0) pendingSlashTools.splice(pendingIndex, 1);
+      const reg = toolRegistry.get(tc.name);
+      let parsedArgs = {};
+      try {
+        parsedArgs = tc.argumentsRaw ? JSON.parse(tc.argumentsRaw) : {};
+      } catch {
+        parsedArgs = { _raw: tc.argumentsRaw };
+      }
+
+      const record = {
+        id: tc.id,
+        name: reg?.displayName || tc.name,
+        fullName: tc.name,
+        source: reg?.kind || "unknown",
+        sourceName: reg?.sourceName || "未知来源",
+        arguments: parsedArgs,
+        result: null,
+        isError: false,
+        durationMs: 0
+      };
+
+      sendEvent("tool_call_start", record);
+      const t0 = Date.now();
+      try {
+        if (!reg) throw new Error(`未注册的工具: ${tc.name}`);
+        record.result = await reg.run(parsedArgs);
+      } catch (err) {
+        record.isError = true;
+        record.result = { error: err.message || String(err) };
+      }
+      record.durationMs = Date.now() - t0;
+      if (reg?.kind === "mcp" && record.result?.isError) record.isError = true;
+      allToolRecords.push(record);
+      addLog({
+        type: "tool", level: record.isError ? "error" : "info",
+        botId: bot.id, botName: bot.name, conversationId,
+        modelId: model.id, modelName: model.displayName,
+        durationMs: record.durationMs,
+        message: record.sourceName + " / " + record.name + (record.isError ? " 调用失败" : " 调用完成"),
+        details: JSON.stringify({ arguments: record.arguments, result: record.result })?.slice(0, 4000)
+      });
+      sendEvent("tool_call_result", record);
+
+      workingMessages.push({
+        role: "tool",
+        toolCallId: tc.id,
+        name: tc.name,
+        content: typeof record.result === "string" ? record.result : JSON.stringify(record.result)
+      });
+    }
+
+    if (stepText && !finalText.endsWith("\n")) {
+      finalText += "\n\n";
+      sendEvent("delta", { text: "\n\n" });
+    }
+  }
+
+  if (!finalText.trim() && allToolRecords.length) {
+    finalText = "已达到本次工具调用的最大步数，请继续发送消息以完成任务。";
+  }
+
+  const assistantMsg = {
+    id: uid("msg"),
+    role: "assistant",
+    botId: bot.id,
+    botName: bot.name,
+    content: finalText.trim(),
+    toolCalls: allToolRecords,
+    modelId: model.id,
+    modelName: model.displayName,
+    media: generatedMedia,
+    visionNote,
+    createdAt: new Date().toISOString()
+  };
+
+  // Reload conversations in case metadata changed during streaming
+  const freshConvs = getConversations();
+  const idx = freshConvs.findIndex((c) => c.id === conversationId);
+  if (idx !== -1) {
+    freshConvs[idx].messages.push(assistantMsg);
+    freshConvs[idx].updatedAt = new Date().toISOString();
+    saveConversations(freshConvs);
+  }
+
+  sendEvent("done", { message: assistantMsg });
+  return assistantMsg;
+}
+
+
+async function runMediaTurn({ conversations, bot, genMode, genPrompt, savedAttachments, signal, sendEvent, conversationId }) {
+  const conv = conversations.find((c) => c.id === conversationId);
+  const userMsg = {
+    id: uid("msg"),
+    role: "user",
+    content: (genMode === "image" ? "/image " : "/video ") + genPrompt,
+    images: savedAttachments.filter((a) => a.kind === "image").map((img) => ({ name: img.name, mimeType: img.mimeType, dataUrl: img.dataUrl, fileId: img.fileId, url: img.url })),
+    attachments: savedAttachments.filter((a) => a.kind !== "image").map(({ dataUrl, ...a }) => a),
+    createdAt: new Date().toISOString()
+  };
+  conv.messages.push(userMsg);
+  conv.updatedAt = new Date().toISOString();
+  if (conv.messages.filter((m) => m.role === "user").length === 1 && (!conv.title || conv.title === "新对话")) {
+    conv.title = (genPrompt || "媒体生成").slice(0, 26);
+  }
+  saveConversations(conversations);
+  sendEvent("user_message", { message: userMsg, title: conv.title });
+
+  const mediaModel = resolveMediaModel(genMode, bot);
+  let media = [];
+  let content = "";
+  let isError = false;
+  const started = Date.now();
+  try {
+    if (!genPrompt) throw new Error(genMode === "image" ? "请在 /image 后面输入图片描述" : "请在 /video 后面输入视频描述");
+    if (genMode === "image") {
+      sendEvent("media_progress", { kind: "image", status: "running", progress: 10, message: "正在生成图片…", modelName: mediaModel?.displayName });
+      const files = await generateImage({ prompt: genPrompt, model: mediaModel, meta: { conversationId, botId: bot.id }, signal });
+      media = files.map(mediaAttachment);
+      sendEvent("media_ready", { kind: "image", media });
+      content = "已根据描述生成图片（模型：" + (mediaModel?.displayName || "") + "）。";
+    } else {
+      sendEvent("media_progress", { kind: "video", status: "submitting", progress: 0, message: "正在提交视频生成任务…", modelName: mediaModel?.displayName });
+      const file = await generateVideo({
+        prompt: genPrompt, model: mediaModel, meta: { conversationId, botId: bot.id }, signal,
+        onProgress: (pr) => sendEvent("media_progress", { kind: "video", modelName: mediaModel?.displayName, ...pr, file: undefined })
+      });
+      media = [mediaAttachment(file)];
+      sendEvent("media_ready", { kind: "video", media });
+      content = "已根据描述生成视频（模型：" + (mediaModel?.displayName || "") + "）。";
+    }
+  } catch (err) {
+    if (err.name === "AbortError" || signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
+    isError = true;
+    content = (genMode === "image" ? "图片生成失败：" : "视频生成失败：") + err.message;
+    sendEvent("media_progress", { kind: genMode, status: "failed", message: content });
+  }
+  addLog({
+    type: "media", level: isError ? "error" : "info", botId: bot.id, botName: bot.name, conversationId,
+    modelId: mediaModel?.id, modelName: mediaModel?.displayName, durationMs: Date.now() - started,
+    message: (genMode === "image" ? "生图" : "生视频") + (isError ? "失败：" : "完成：") + (isError ? content : genPrompt.slice(0, 80))
+  });
+  const assistantMsg = {
+    id: uid("msg"),
+    role: "assistant",
+    botId: bot.id,
+    botName: bot.name,
+    content,
+    toolCalls: [],
+    media,
+    mediaError: isError,
+    modelId: mediaModel?.id || null,
+    modelName: mediaModel?.displayName || (genMode === "image" ? "生图" : "生视频"),
+    createdAt: new Date().toISOString()
+  };
+  const fresh = getConversations();
+  const idx = fresh.findIndex((c) => c.id === conversationId);
+  if (idx !== -1) {
+    fresh[idx].messages.push(assistantMsg);
+    fresh[idx].updatedAt = new Date().toISOString();
+    saveConversations(fresh);
+  }
+  sendEvent("done", { message: assistantMsg });
+  return assistantMsg;
+}
