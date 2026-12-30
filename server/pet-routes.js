@@ -1,6 +1,40 @@
-import { getBots, getModels, getSettings, getPrimaryBotId, readJson } from "./store.js";
-import { streamCompletion } from "./llm.js";
-import { modelTypeOf } from "./media.js";
+import { getBots, getPrimaryBotId, readJson, getConversations, saveConversations, getModels, getSettings, uid } from "./store.js";
+
+function primaryBot() {
+  const bots = getBots();
+  const id = getPrimaryBotId();
+  return bots.find((b) => b.id === id) || bots[0] || null;
+}
+
+function findPetConversation(bot) {
+  return getConversations().find((c) => !c.isGroup && c.isPetChat && c.botId === bot.id) || null;
+}
+
+function ensurePetConversation(bot) {
+  const existing = findPetConversation(bot);
+  if (existing) return existing;
+  const settings = getSettings();
+  const now = new Date().toISOString();
+  const conv = {
+    id: uid("conv"),
+    title: "桌宠对话",
+    botId: bot.id,
+    folderId: null,
+    modelId: bot.defaultModelId || getModels()[0]?.id || null,
+    messages: [],
+    permissionMode: settings.defaultPermissionMode || "auto",
+    reasoningEffort: settings.reasoningEffort || "medium",
+    workspacePath: "",
+    projectId: null,
+    isPetChat: true,
+    createdAt: now,
+    updatedAt: now
+  };
+  const convs = getConversations();
+  convs.unshift(conv);
+  saveConversations(convs);
+  return conv;
+}
 
 export function registerPetRoutes(app) {
   app.get("/api/pet/hints", (_req, res) => {
@@ -13,30 +47,11 @@ export function registerPetRoutes(app) {
     res.json({ upcoming });
   });
 
-  app.post("/api/pet/chat", async (req, res) => {
-    try {
-      const message = String(req.body?.message || "").trim();
-      if (!message) return res.status(400).json({ error: "请输入内容" });
-      const settings = getSettings();
-      const bots = getBots();
-      const botId = req.body?.botId || settings.petBotId || getPrimaryBotId();
-      const bot = bots.find((b) => b.id === botId) || bots[0];
-      if (!bot) return res.status(400).json({ error: "没有可用的智能体" });
-      const models = getModels().filter((m) => modelTypeOf(m) === "chat");
-      const model = models.find((m) => m.id === bot.defaultModelId) || models[0];
-      if (!model) return res.status(400).json({ error: "请先配置对话模型" });
-      let text = "";
-      await streamCompletion({
-        model,
-        systemPrompt: (bot.systemPrompt || "") + "\n\n你是桌宠形象，正在和用户简短聊天。请用一两句话回答，语气友好，不要使用标题或列表。",
-        messages: [{ role: "user", content: message }],
-        tools: [],
-        temperature: 0.7,
-        onDelta(chunk) { text += chunk; }
-      });
-      res.json({ reply: text.trim() || "我在呢。", botName: bot.name, modelName: model.displayName });
-    } catch (err) {
-      res.status(400).json({ error: err.message || "桌宠回复失败" });
-    }
+  // Get or create the dedicated conversation for the current primary bot.
+  app.get("/api/pet/conversation", (_req, res) => {
+    const bot = primaryBot();
+    if (!bot) return res.status(400).json({ error: "没有可用的智能体" });
+    const conv = ensurePetConversation(bot);
+    res.json({ bot: { id: bot.id, name: bot.name }, conversation: conv });
   });
 }

@@ -187,10 +187,8 @@ function PetCard({ settings, bots, primaryBotId, onSaveSettings }) {
         <option value="large">大 160px</option>
       </select>
     </Row>
-    <Row label="绑定的 Bot" hint="点击桌宠后的快捷对话会使用这个智能体。">
-      <select className="select-input" value={settings?.petBotId || primaryBotId || ""} onChange={(e) => onSaveSettings({ petBotId: e.target.value })}>
-        {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-      </select>
+    <Row label="桌宠连接的 Bot" hint="桌宠对话跟随主要智能体，切换主要智能体后会自动更换。">
+      <span>{(bots.find((b) => b.id === primaryBotId) || bots[0])?.name || "暂无智能体"}</span>
     </Row>
     <Row label="气泡频率">
       <select className="select-input" value={settings?.petBubbleFrequency || "normal"} onChange={(e) => onSaveSettings({ petBubbleFrequency: e.target.value })}>

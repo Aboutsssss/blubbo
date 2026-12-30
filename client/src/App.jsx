@@ -178,6 +178,9 @@ export default function App() {
     }
   };
 
+  const petSyncRef = useRef({ active: null });
+  petSyncRef.current.active = activeConvId;
+
   const handleSelectConv = async (convId) => {
     selectionRef.current++;
     setActiveConvId(convId);
@@ -884,6 +887,16 @@ export default function App() {
         primaryBotId={primaryBotId}
         onNewConv={() => { inheritProjectForNewChat(); selectionRef.current++; setActiveConvId(null); setActiveConv(null); setView("chat"); }}
         onOpenSettings={(t) => { setSettingsTab(t); setSettingsOpen(true); }}
+        onOpenConversation={(id) => { refreshConversations().catch(() => {}); handleSelectConv(id); }}
+        onConversationChanged={async (id) => {
+          refreshConversations().catch(() => {});
+          if (id && petSyncRef.current.active === id) {
+            try {
+              const full = await api.getConversation(id);
+              if (petSyncRef.current.active === id) setActiveConv(full);
+            } catch {}
+          }
+        }}
       />
       {toast && <div className="toast">{toast}</div>}
     </div>

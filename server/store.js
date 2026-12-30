@@ -80,7 +80,7 @@ const DEFAULT_MODELS = [
 const DEFAULT_BOTS = [
   {
     id: "bot_general",
-    name: "通用智能助手",
+    name: "Blubbo",
     avatar: "🤖",
     description: "日常问答、信息整理、计算与网页查询的全能助手",
     systemPrompt: "你是智能体工作室（Agent Studio）中的通用智能助手。请使用清晰、简洁、准确的简体中文回答问题。需要时主动调用可用工具、插件、MCP 工具或加载专业技能（load_skill）。",
@@ -224,4 +224,40 @@ export function getSettings() {
 }
 export function saveSettings(settings) {
   writeJson("settings.json", settings);
+}
+
+// Rename the original primary bot once. A later manual rename by the user is preserved.
+export function migratePrimaryBotName() {
+  const marker = "primaryBotRenamedToBlubbo";
+  const botsFile = path.join(DATA_DIR, "bots.json");
+  const settingsFile = path.join(DATA_DIR, "settings.json");
+  let settings;
+  try {
+    settings = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, "utf8")) : { ...DEFAULT_SETTINGS };
+  } catch (err) {
+    console.error("Skipping primary bot migration: settings could not be read", err.message);
+    return;
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return;
+  if (settings[marker]) return;
+  let bots;
+  try {
+    bots = fs.existsSync(botsFile) ? JSON.parse(fs.readFileSync(botsFile, "utf8")) : null;
+  } catch (err) {
+    console.error("Skipping primary bot migration: bots could not be read", err.message);
+    return;
+  }
+  if (Array.isArray(bots) && settings.primaryBotId !== null) {
+    const find = (id) => bots.find((b) => b.id === id);
+    let primary = find(settings.primaryBotId);
+    if (!primary && !settings.primaryBotId) primary = find(settings.defaultBotId);
+    if (!primary) primary = bots[0];
+    if (primary && primary.name === "山丘子") {
+      primary.name = "Blubbo";
+      primary.updatedAt = new Date().toISOString();
+      saveBots(bots);
+    }
+  }
+  settings[marker] = true;
+  saveSettings(settings);
 }

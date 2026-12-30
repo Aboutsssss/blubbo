@@ -26,6 +26,7 @@ import {
   uid,
   getBotPreviews,
   getPrimaryBotId,
+  migratePrimaryBotName,
   setPrimaryBotId
 } from "./store.js";
 import { deleteSkill, getSkill, importSkillMarkdown, listSkills, saveSkill } from "./skills.js";
@@ -662,6 +663,7 @@ if (fs.existsSync(PUBLIC_DIR)) {
   });
 }
 
+migratePrimaryBotName();
 await loadPlugins();
 
 const scheduler = startScheduler();
