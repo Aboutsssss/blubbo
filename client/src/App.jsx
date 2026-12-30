@@ -178,6 +178,32 @@ export default function App() {
     }
   };
 
+  const [petChatStreaming, setPetChatStreaming] = useState(false);
+  const [petActivityError, setPetActivityError] = useState(false);
+  useEffect(() => {
+    const onPetChat = (e) => setPetChatStreaming(Boolean(e.detail?.streaming));
+    const onPetError = (e) => setPetActivityError(Boolean(e.detail?.error));
+    const onOpenSettings = (e) => { setSettingsTab(e.detail?.tab || "models"); setSettingsOpen(true); };
+    window.addEventListener("blubbo-pet-chat", onPetChat);
+    window.addEventListener("blubbo-pet-error", onPetError);
+    window.addEventListener("blubbo-open-settings", onOpenSettings);
+    return () => {
+      window.removeEventListener("blubbo-pet-chat", onPetChat);
+      window.removeEventListener("blubbo-pet-error", onPetError);
+      window.removeEventListener("blubbo-open-settings", onOpenSettings);
+    };
+  }, []);
+  useEffect(() => {
+    if (streaming) setPetActivityError(false);
+  }, [streaming]);
+  const petActivity = {
+    streaming,
+    petStreaming: petChatStreaming,
+    toolRunning: streaming && streamingTools.some((t) => t.status === "running"),
+    approval: Boolean(approval),
+    error: petActivityError
+  };
+
   const petSyncRef = useRef({ active: null });
   petSyncRef.current.active = activeConvId;
 
@@ -437,6 +463,7 @@ export default function App() {
             );
           },
           onError({ error }) {
+            setPetActivityError(true);
             showToast("对话出错: " + error);
           }
         },
@@ -866,7 +893,7 @@ export default function App() {
               onSaveName={(name) => { const value = (name || "").trim() || "本地用户"; setLocalName(value); localStorage.setItem("agent-studio-user", value); }}
               activeBotId={activeBot?.id}
               onBotSaved={(updated) => setBots((prev) => prev.map((b) => b.id === updated.id ? { ...b, ...updated } : b))}
-              onOpenConversation={openSearchResult}
+              onOpenConversation={(id) => { setSettingsOpen(false); refreshConversations().catch(() => {}); openSearchResult(id); }}
             />
     
           </div>
@@ -882,6 +909,7 @@ export default function App() {
       )}
 
       <DesktopPet
+        activity={petActivity}
         settings={settings}
         bots={bots}
         primaryBotId={primaryBotId}

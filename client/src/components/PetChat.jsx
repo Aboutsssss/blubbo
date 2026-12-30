@@ -70,6 +70,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
     if (!message || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    window.dispatchEvent(new CustomEvent("blubbo-pet-chat", { detail: { streaming: true } }));
     setError("");
     let id = convRef.current?.id;
     try {
@@ -110,7 +111,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
         else if (event === "tool_call_result") setTool("");
         else if (event === "approval_request") setApproval(data);
         else if (event === "approval_resolved") setApproval(null);
-        else if (event === "error") setError(data.error || "回复失败");
+        else if (event === "error") { setError(data.error || "回复失败"); window.dispatchEvent(new CustomEvent("blubbo-pet-error", { detail: { error: true } })); }
       };
       while (true) {
         const { value, done } = await reader.read();
@@ -139,6 +140,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
         setTool("");
       }
       changedRef.current?.(id);
+      window.dispatchEvent(new CustomEvent("blubbo-pet-chat", { detail: { streaming: false } }));
     }
   };
 

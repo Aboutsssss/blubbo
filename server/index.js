@@ -44,6 +44,7 @@ import { runChatTurn } from "./chat-engine.js";
 import { registerWorkspaceRoutes, startScheduler } from "./workspace.js";
 import { registerLibraryRoutes } from "./library-routes.js";
 import { registerPetRoutes } from "./pet-routes.js";
+import { registerPetLibraryRoutes } from "./pets.js";
 import { registerAgentRoutes } from "./agent-routes.js";
 
 const HOST = process.env.HOST || "127.0.0.1";
@@ -638,6 +639,7 @@ app.put("/api/settings", (req, res) => {
 registerWorkspaceRoutes(app);
 registerLibraryRoutes(app);
 registerPetRoutes(app);
+registerPetLibraryRoutes(app);
 registerAgentRoutes(app);
 registerPluginMarketRoutes(app);
 registerProjectRoutes(app);

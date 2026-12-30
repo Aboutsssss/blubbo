@@ -26,7 +26,10 @@ import {
 
 marked.setOptions({ breaks: true, gfm: true });
 
+import PetProgressCard from "./PetProgressCard.jsx";
+
 function ToolCallCard({ tool }) {
+  if (tool.result?.petCard) return <PetProgressCard card={tool.result.petCard} />;
   const [expanded, setExpanded] = useState(false);
   const sourceLabel =
     tool.source === "mcp" ? "MCP" :

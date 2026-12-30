@@ -135,7 +135,8 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(origin);
-  const pet = page.locator(".desktop-pet-img");
+  const pet = page.locator("canvas.desktop-pet-sprite");
+  const poseImg = page.locator("img.desktop-pet-img");
   await pet.waitFor();
   await page.locator(".sidebar").getByText("Blubbo", { exact: true }).first().waitFor();
   if (shots) { fs.mkdirSync(shots, { recursive: true }); await sleep(500); await page.screenshot({ path: path.join(shots, "118-blubbo-renamed.png") }); }
@@ -193,23 +194,23 @@ try {
   const poses = [["戴上帽子", "hood-up"], ["拉", ""], ["捂帽子", "shy"], ["挥手", "wave"], ["开心跳跃", "jump"], ["睡觉", "sleep"], ["歪头", "tilt"], ["比心", "heart"]].filter((p) => p[1]);
   for (const [label, id] of poses) {
     await interact(label);
-    await page.waitForFunction((id) => document.querySelector(".desktop-pet-img")?.getAttribute("data-pose") === id, id);
-    const dims = await pet.evaluate(async (el) => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; });
+    await page.waitForFunction((id) => document.querySelector("img.desktop-pet-img")?.getAttribute("data-pose") === id, id);
+    const dims = await poseImg.evaluate(async (el) => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; });
     assert.deepEqual(dims, [768, 982]);
   }
   await sleep(3500);
-  assert.equal(await pet.getAttribute("data-pose"), "idle");
+  assert.equal(await poseImg.getAttribute("data-pose"), "idle");
   await interact("摘下帽子");
-  assert.equal(await pet.getAttribute("data-pose"), "hood-down");
+  assert.equal(await poseImg.getAttribute("data-pose"), "hood-down");
   await interact("挥手");
   await sleep(3500);
-  assert.equal(await pet.getAttribute("data-pose"), "hood-down");
+  assert.equal(await poseImg.getAttribute("data-pose"), "hood-down");
   await page.reload();
   await pet.waitFor();
-  assert.equal(await pet.getAttribute("data-pose"), "hood-down");
+  assert.equal(await poseImg.getAttribute("data-pose"), "hood-down");
   await interact("戴上帽子");
   await sleep(900);
-  assert.equal(await pet.getAttribute("data-pose"), "idle");
+  assert.equal(await poseImg.getAttribute("data-pose"), "idle");
   console.log("ok: all interaction poses, idle return and hood toggle");
 
   await api("/bots/bot_vision/primary", "PUT");

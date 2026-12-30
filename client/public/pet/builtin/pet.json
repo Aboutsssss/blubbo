@@ -1,0 +1,225 @@
+{
+  "id": "blubbo-girl",
+  "name": "Blubbo 兜帽女孩",
+  "displayName": "Blubbo 兜帽女孩",
+  "description": "戴黑色兜帽的 Q 版女孩，Blubbo 内置桌宠。",
+  "spritesheetPath": "spritesheet.png",
+  "format": "blubbo-pet-v1",
+  "cellWidth": 192,
+  "cellHeight": 208,
+  "columns": 8,
+  "states": [
+    {
+      "id": "idle",
+      "label": "待机",
+      "row": 0,
+      "frames": 6,
+      "durations": [
+        280,
+        110,
+        110,
+        140,
+        140,
+        320
+      ],
+      "loop": true
+    },
+    {
+      "id": "running-right",
+      "label": "向右跑",
+      "row": 1,
+      "frames": 6,
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "loop": true
+    },
+    {
+      "id": "running-left",
+      "label": "向左跑",
+      "row": 2,
+      "frames": 6,
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "loop": true
+    },
+    {
+      "id": "waving",
+      "label": "挥手",
+      "row": 3,
+      "frames": 6,
+      "durations": [
+        140,
+        140,
+        140,
+        280,
+        280,
+        280
+      ],
+      "loop": false
+    },
+    {
+      "id": "jumping",
+      "label": "跳跃",
+      "row": 4,
+      "frames": 6,
+      "durations": [
+        140,
+        140,
+        140,
+        140,
+        280,
+        280
+      ],
+      "loop": false
+    },
+    {
+      "id": "failed",
+      "label": "失败",
+      "row": 5,
+      "frames": 6,
+      "durations": [
+        140,
+        140,
+        140,
+        140,
+        140,
+        140
+      ],
+      "loop": false
+    },
+    {
+      "id": "waiting",
+      "label": "等待",
+      "row": 6,
+      "frames": 6,
+      "durations": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        260
+      ],
+      "loop": true
+    },
+    {
+      "id": "running",
+      "label": "工作中",
+      "row": 7,
+      "frames": 6,
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        220
+      ],
+      "loop": true
+    },
+    {
+      "id": "review",
+      "label": "思考",
+      "row": 8,
+      "frames": 6,
+      "durations": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        280
+      ],
+      "loop": true
+    },
+    {
+      "id": "hood-down",
+      "label": "摘下帽子",
+      "row": 9,
+      "frames": 6,
+      "durations": [
+        160,
+        160,
+        160,
+        900,
+        900,
+        900
+      ],
+      "loop": false,
+      "hold": true
+    },
+    {
+      "id": "shy",
+      "label": "捂帽子",
+      "row": 10,
+      "frames": 6,
+      "durations": [
+        180,
+        180,
+        180,
+        600,
+        600,
+        600
+      ],
+      "loop": false
+    },
+    {
+      "id": "sleep",
+      "label": "睡觉",
+      "row": 11,
+      "frames": 6,
+      "durations": [
+        500,
+        500,
+        500,
+        500,
+        500,
+        500
+      ],
+      "loop": true
+    },
+    {
+      "id": "tilt",
+      "label": "歪头",
+      "row": 12,
+      "frames": 6,
+      "durations": [
+        200,
+        200,
+        400,
+        300,
+        300,
+        300
+      ],
+      "loop": false
+    },
+    {
+      "id": "heart",
+      "label": "比心",
+      "row": 13,
+      "frames": 6,
+      "durations": [
+        180,
+        180,
+        600,
+        300,
+        300,
+        300
+      ],
+      "loop": false
+    }
+  ],
+  "builtin": true
+}

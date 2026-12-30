@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import PetChat from "./PetChat.jsx";
+import PetSprite, { resolveState } from "./PetSprite.jsx";
 
 const SIZES = { small: 120, medium: 140, large: 160 };
 const POSE_SRC = (id) => id === "idle" || id === "hood-up" ? "/pet/blubbo-pet.png?v=2" : "/pet/blubbo-pet-" + id + ".png?v=1";
@@ -15,10 +16,10 @@ const ACTIONS = [
   { id: "heart", label: "比心" }
 ];
 
-export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, onOpenSettings, onOpenConversation, onConversationChanged }) {
+export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, onOpenSettings, onOpenConversation, onConversationChanged, activity = null }) {
   const enabled = settings?.petEnabled !== false;
   const sizeKey = settings?.petSize || "medium";
-  const size = SIZES[sizeKey] || 140;
+  const size = Math.max(60, Math.min(320, Number(settings?.petSizePx) || SIZES[sizeKey] || 140));
   const frequency = settings?.petBubbleFrequency || "normal";
   // The pet chat always follows the current primary bot.
   const bot = bots.find((b) => b.id === primaryBotId) || bots[0];
@@ -48,6 +49,34 @@ export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, on
   hoodRef.current = hoodDown;
   const actionRef = useRef(action);
   actionRef.current = action;
+
+  const [spritePet, setSpritePet] = useState(null);
+  const [hover, setHover] = useState(false);
+  const [dragDir, setDragDir] = useState(null);
+  const [doneUntil, setDoneUntil] = useState(0);
+  const lastActivity = useRef(null);
+  const loadSprite = useCallback(async () => {
+    try {
+      const data = await (await fetch("/api/pets/selected")).json();
+      setSpritePet(data.pet && data.pet.states?.length ? data.pet : null);
+    } catch { setSpritePet(null); }
+  }, []);
+  useEffect(() => {
+    loadSprite();
+    const onChange = () => loadSprite();
+    window.addEventListener("blubbo-pet-changed", onChange);
+    window.addEventListener("focus", onChange);
+    return () => { window.removeEventListener("blubbo-pet-changed", onChange); window.removeEventListener("focus", onChange); };
+  }, [loadSprite]);
+  useEffect(() => {
+    const prev = lastActivity.current;
+    lastActivity.current = activity;
+    if (prev && (prev.streaming || prev.petStreaming) && activity && !(activity.streaming || activity.petStreaming) && !activity.error) {
+      setDoneUntil(Date.now() + 2600);
+      const t = setTimeout(() => setDoneUntil(0), 2700);
+      return () => clearTimeout(t);
+    }
+  }, [activity]);
 
   const pose = action?.id || (hoodDown ? "hood-down" : "idle");
   const poseRef = useRef(pose);
@@ -170,6 +199,26 @@ export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, on
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", key); };
   }, [menu]);
 
+  let spriteState = "idle";
+  if (spritePet) {
+    const hoodIdle = hoodDown && spritePet.states.some((st) => st.id === "hood-down") ? "hood-down" : "idle";
+    if (dragDir) spriteState = dragDir;
+    else if (action) {
+      const map = {
+        "hood-up": "idle", "hood-down": "hood-down", shy: "shy", wave: "waving", jump: "jumping",
+        sleep: "sleep", tilt: "tilt", heart: "heart"
+      };
+      spriteState = resolveState(spritePet, [map[action.id] || action.id, action.id === "sleep" ? "waiting" : "idle", "idle"]);
+    } else if (activity?.approval) spriteState = "waiting";
+    else if (activity?.error) spriteState = "failed";
+    else if (activity?.toolRunning) spriteState = "running";
+    else if (activity?.streaming || activity?.petStreaming) spriteState = "review";
+    else if (doneUntil) spriteState = "jumping";
+    else if (hover) spriteState = "waving";
+    else spriteState = hoodIdle;
+    spriteState = resolveState(spritePet, [spriteState, "idle"]);
+  }
+
   if (!enabled || hidden) return null;
 
   const style = pos
@@ -194,6 +243,11 @@ export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, on
   const onPointerMove = (e) => {
     if (!drag.current) return;
     if (Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 4) moved.current = true;
+    if (moved.current) {
+      const dx = e.clientX - (drag.current.lastX ?? drag.current.x);
+      if (Math.abs(dx) > 2) setDragDir(dx < 0 ? "running-left" : "running-right");
+      drag.current.lastX = e.clientX;
+    }
     const x = Math.max(0, Math.min(window.innerWidth - size, e.clientX - drag.current.dx));
     const y = Math.max(36, Math.min(window.innerHeight - size - 20, e.clientY - drag.current.dy));
     setPos({ x, y });
@@ -201,6 +255,7 @@ export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, on
   const onPointerUp = () => {
     if (drag.current && pos) localStorage.setItem("blubbo-pet-pos", JSON.stringify(pos));
     drag.current = null;
+    setDragDir(null);
   };
 
   return (
@@ -225,7 +280,7 @@ export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, on
           {interactions && (
             <div className="pet-interactions" role="menu" aria-label="互动">
               {ACTIONS.map((a) => (
-                <button type="button" role="menuitem" key={a.id}
+                <button type="button" role="menuitem" key={a.id} data-action={a.id}
                   className={((a.id === "hood-down" && hoodDown) || (a.id === "hood-up" && !hoodDown)) ? "selected" : ""}
                   onClick={() => { closeMenu(); play(a.id); }}>
                   <img src={POSE_SRC(a.id)} alt="" draggable={false} />
@@ -241,8 +296,32 @@ export default function DesktopPet({ settings, bots, primaryBotId, onNewConv, on
           <button onClick={() => { closeMenu(); setChatOpen(false); setBubble(""); }}>打开主窗口</button>
         </div>
       )}
-      <div className="desktop-pet-stage" key={action?.key || "idle"}>
+      <div className="desktop-pet-stage" key={action?.key || "idle"} data-sprite={spritePet ? spritePet.id : ""}>
+        {spritePet && (
+          <PetSprite
+            pet={spritePet}
+            state={spriteState}
+            width={size}
+            className="desktop-pet-img desktop-pet-sprite"
+            role="img"
+            aria-label="Blubbo 桌宠"
+            onPointerEnter={() => setHover(true)}
+            onPointerLeave={() => setHover(false)}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={(e) => {
+              onPointerUp(e);
+              if (e.button === 0 && !moved.current) toggleChat();
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setInteractions(false);
+              setMenu({ x: e.clientX, y: e.clientY });
+            }}
+          />
+        )}
         <img
+          style={spritePet ? { display: "none" } : undefined}
           className={"desktop-pet-img" + (action ? " pet-action pet-action-" + action.id : "")}
           src={POSE_SRC(pose)}
           data-pose={pose}

@@ -6,7 +6,8 @@ import {
   saveConversations,
   uid
 } from "./store.js";
-import { getSkillByName, listSkills } from "./skills.js";
+import { getSkillByName, listSkills, getSkill } from "./skills.js";
+import { registerPetBuilderTools } from "./pets.js";
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
@@ -316,6 +317,10 @@ async function executeChatTurn({
       }
     });
   }
+  if (conv.isPetBuilder) {
+    registerPetBuilderTools({ tools, toolRegistry, bot, conversationId, signal });
+  }
+
   if (hasVideoModel) {
     tools.push({
       fullName: "generate_video", source: "media", sourceName: "生视频模型",
@@ -377,6 +382,10 @@ async function executeChatTurn({
   }
 
   const slashCommands = await resolveSlashCommands(bot, userText);
+  if (conv.isPetBuilder) {
+    const petSkill = getSkill("pet-builder");
+    systemPrompt += "\n\n当前对话用于创建桌宠。请严格按照 pet-builder 技能执行，依次调用 analyse_character、generate_pet_strip、process_pet、save_pet。\n" + (petSkill?.instructions || "");
+  }
   if (slashCommands.prompt) systemPrompt += "\n" + slashCommands.prompt;
   const pendingSlashTools = slashCommands.tools.filter((name) => toolRegistry.has(name));
 
@@ -406,7 +415,7 @@ async function executeChatTurn({
       return { role: m.role, content, images: imgs };
     }));
 
-  const maxSteps = Math.min(Math.max(Number(bot.maxSteps) || 8, 1), 20);
+  const maxSteps = conv.isPetBuilder ? 20 : Math.min(Math.max(Number(bot.maxSteps) || 8, 1), 20);
   const allToolRecords = [];
   let finalText = "";
 

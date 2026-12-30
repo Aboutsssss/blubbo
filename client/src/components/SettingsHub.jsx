@@ -8,6 +8,7 @@ import UsagePage from "./workspace/Usage.jsx";
 import { SearchPage, ChannelsPage, LogsPage } from "./workspace/Pages.jsx";
 import MemorySettings from "./MemorySettings.jsx";
 import PluginMarket from "./PluginMarket.jsx";
+import PetSettings from "./PetSettings.jsx";
 
 const GROUPS = [
   { title: "账户偏好", items: [
@@ -74,7 +75,7 @@ export default function SettingsHub(props) {
             {tab === "profile" && <ProfileCard localName={localName} onSaveName={onSaveName} />}
             {tab === "appearance" && <AppearanceCard theme={theme} onToggleTheme={onToggleTheme} />}
             {tab === "shortcuts" && <ShortcutsCard />}
-            {tab === "pet" && <PetCard settings={settings} bots={bots} primaryBotId={props.primaryBotId} onSaveSettings={onSaveSettings} />}
+            {tab === "pet" && <PetSettings settings={settings} bots={bots} primaryBotId={props.primaryBotId} onSaveSettings={onSaveSettings} onOpenConversation={onOpenConversation} onChangeTab={onChangeTab} />}
             {tab === "browser" && <BrowserSettingsCard bots={bots} onBotSaved={props.onBotSaved} />}
             {tab === "computer" && <ComputerControlCard settings={settings} onSaveSettings={onSaveSettings} />}
             {tab === "backup" && <BackupCard />}

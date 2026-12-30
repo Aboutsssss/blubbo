@@ -44,6 +44,41 @@ function makePng(prompt) {
     pngChunk("IEND", Buffer.alloc(0))
   ]);
 }
+// Test strip: N chibi-like figures in a row on a solid magenta background.
+function makeStripPng(prompt) {
+  const m = String(prompt || "").match(/Exactly (\d+) frames/);
+  const frames = Math.max(1, Math.min(8, m ? Number(m[1]) : 6));
+  const fw = 160, h = 240, w = fw * frames;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  const put = (x, y, r, g, b) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const i = y * (w * 3 + 1) + 1 + x * 3;
+    raw[i] = r; raw[i + 1] = g; raw[i + 2] = b;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) put(x, y, 255, 0, 255);
+  for (let f = 0; f < frames; f++) {
+    const cx = f * fw + fw / 2;
+    const bob = [0, -4, -8, -4, 0, 3][f % 6];
+    for (let y = 0; y < h; y++) {
+      for (let x = f * fw; x < (f + 1) * fw; x++) {
+        const dx = x - cx, dy = y - (95 + bob);
+        if (dx * dx + dy * dy < 42 * 42) put(x, y, 40, 40, 48); // head
+        if (Math.abs(dx) < 34 && y > 130 + bob && y < 195 + bob) put(x, y, 30, 30, 36); // body
+        if ((Math.abs(dx - 14) < 7 || Math.abs(dx + 14) < 7) && y >= 195 + bob && y < 222) put(x, y, 235, 235, 235); // legs
+      }
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", zlib.deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0))
+  ]);
+}
+
 function readBody(req) {
   return new Promise((resolve) => {
     let raw = "";
@@ -150,7 +185,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && req.url === "/v1/images/generations") {
     const body = await readBody(req);
-    const png = makePng(body.prompt);
+    const png = /Sprite animation strip|sprite strip/i.test(body.prompt || "") ? makeStripPng(body.prompt) : makePng(body.prompt);
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ created: Math.floor(Date.now() / 1000), data: [{ b64_json: png.toString("base64"), revised_prompt: body.prompt || "" }] }));
     return;
@@ -224,6 +259,34 @@ const server = http.createServer(async (req, res) => {
           }
         }
         userText = userText.trim();
+
+        // Pet builder flow: drive the pet tools step by step.
+        if (tools.includes("analyse_character") && /桌宠|pet/i.test(userText + " " + String(messages.find((m) => m.role === "system")?.content || ""))) {
+          const done = toolResultsAfterUser.map((t) => t.name);
+          const lastResult = toolResultsAfterUser[toolResultsAfterUser.length - 1];
+          if (lastResult && /没有配置生图模型/.test(String(lastResult.content || ""))) {
+            sendSseChunks(res, makeTextChunks(model, "没有配置生图模型，无法生成桌宠动作。请到 设置 → 模型 添加一个生图模型后再试。"));
+            return;
+          }
+          if (!done.includes("analyse_character")) {
+            sendSseChunks(res, makeToolCallChunks(model, [{ name: "analyse_character", arguments: { description: userText || "测试桌宠", name: "测试桌宠" } }]));
+            return;
+          }
+          if (!done.includes("generate_pet_strip")) {
+            sendSseChunks(res, makeToolCallChunks(model, [{ name: "generate_pet_strip", arguments: { state: "all" } }]));
+            return;
+          }
+          if (!done.includes("process_pet")) {
+            sendSseChunks(res, makeToolCallChunks(model, [{ name: "process_pet", arguments: {} }]));
+            return;
+          }
+          if (!done.includes("save_pet")) {
+            sendSseChunks(res, makeToolCallChunks(model, [{ name: "save_pet", arguments: { name: "测试桌宠" } }]));
+            return;
+          }
+          sendSseChunks(res, makeTextChunks(model, "桌宠已经做好了，可以点击「使用这个桌宠」。"));
+          return;
+        }
 
         // If we already received tool results, synthesize final answer
         if (toolResultsAfterUser.length > 0) {
