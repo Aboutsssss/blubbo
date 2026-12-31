@@ -1,3 +1,4 @@
+import { checkCostLimit } from "./costs.js";
 import { getModels, getSettings, getBots } from "./store.js";
 import { saveFileBuffer, getFile, readFileBuffer, fileToDataUrl } from "./files.js";
 
@@ -247,6 +248,7 @@ async function saveImageResult(item, model, meta) {
 }
 
 export async function generateImage({ prompt, model, size, meta = {}, signal }) {
+  checkCostLimit();
   if (!model) throw new Error("没有可用的生图模型，请先在设置 → 模型中添加生图模型");
   if (modelTypeOf(model) !== "image") throw new Error("所选模型不是生图模型，请在设置 → 模型中选择生图模型");
   if (!String(prompt || "").trim()) throw new Error("请输入生图提示词");
@@ -412,6 +414,7 @@ async function fetchVideoResult(model, jobId, pollJson, submitJson) {
 }
 
 export async function generateVideo({ prompt, model, seconds, size, meta = {}, onProgress, signal, pollIntervalMs = 2000, timeoutMs = 15 * 60 * 1000 }) {
+  checkCostLimit();
   if (!model) throw new Error("没有可用的生视频模型，请先在设置 → 模型中添加生视频模型");
   if (modelTypeOf(model) !== "video") throw new Error("所选模型不是生视频模型，请在设置 → 模型中选择生视频模型");
   if (!String(prompt || "").trim()) throw new Error("请输入生视频提示词");

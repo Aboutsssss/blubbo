@@ -51,6 +51,7 @@ import {
 import { runChatTurn } from "./chat-engine.js";
 import { lockConversation, unlockConversation } from "./chat-engine.js";
 import { registerContextRoutes } from "./context.js";
+import { registerCostRoutes } from "./costs.js";
 import { registerWorkspaceRoutes, startScheduler } from "./workspace.js";
 import { registerLibraryRoutes } from "./library-routes.js";
 import { validateBaseUrl, normalizeBaseUrl } from "./media.js";
@@ -681,6 +682,7 @@ registerNotificationRoutes(app);
 registerFileHistoryRoutes(app);
 registerCodeReviewRoutes(app);
 registerContextRoutes(app, { lock: lockConversation, unlock: unlockConversation });
+registerCostRoutes(app);
 registerMentionRoutes(app);
 registerTurnRoutes(app);
 registerCodingAgentRoutes(app);

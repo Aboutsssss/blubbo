@@ -15,6 +15,7 @@ import AppearanceSettings from "./AppearanceSettings.jsx";
 import { CodingAgentsSettings } from "./CodingAgentsSettings.jsx";
 import CodeReviewSettings from "./CodeReviewSettings.jsx";
 import { ContextSettings } from "./ContextMeter.jsx";
+import CostSettings from "./CostMeter.jsx";
 
 const GROUPS = [
   { title: "账户偏好", items: [
@@ -41,6 +42,7 @@ const GROUPS = [
     ["recycle", "回收站"],
     ["logs", "日志"],
     ["usage", "用量"],
+    ["costs", "费用"],
     ["general", "通用"]
   ]},
   { title: "其他", items: [
@@ -102,6 +104,7 @@ export default function SettingsHub(props) {
             {tab === "coding-agents" && <CodingAgentsSettings models={models} onToast={props.onToast} />}
             {tab === "code-review" && <CodeReviewSettings />}
             {tab === "context" && <ContextSettings />}
+            {tab === "costs" && <CostSettings />}
             {tab === "models" ? null : null}
           </div>
         )}

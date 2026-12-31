@@ -9,6 +9,7 @@ import { checkSensitivePath } from "./sandbox.js";
 import { extractText } from "./files.js";
 import { createTurnCheckpoint, listCheckpoints, getCheckpointContents, computeTextDiff, undoCheckpoint } from "./file-history.js";
 import { streamCompletion } from "./llm.js";
+import { assignCostConversation } from "./costs.js";
 import { runCodingAgent, getCodingAgentsConfig, resolveAgentBinary, getCodexReviewSupport } from "./coding-agents.js";
 import { isTurnRunning } from "./turn-manager.js";
 import { addUsage } from "./monitor.js";
@@ -686,7 +687,10 @@ export function registerCodeReviewRoutes(app) {
       if (reviewer === "model") {
         if (!ctx.model) throw fail("当前智能体没有可用的模型，请先配置模型");
         let usage = null;
+        const billingReceipt = {};
         const result = await streamCompletion({
+          billingConversationId: ctx.conv?.id || "",
+          billingSource: "code-review", billingReceipt,
           model: ctx.model, systemPrompt: "你是一名严谨的代码和文档审查员。始终按照要求输出 JSON。",
           messages: [{ role: "user", content: prompt }], tools: [], temperature: 0.1,
           signal: controller.signal, onUsage: (u) => { usage = u; }
@@ -694,6 +698,7 @@ export function registerCodeReviewRoutes(app) {
         output = result.content || "";
         reviewerName = ctx.model.displayName || ctx.model.modelName || "当前模型";
         const conv = ensureConversation(ctx);
+        assignCostConversation(billingReceipt, conv.id);
         if (usage) addUsage({
           modelId: ctx.model.id, modelName: reviewerName, botId: ctx.bot?.id || "", botName: ctx.bot?.name || "",
           conversationId: conv.id, promptTokens: usage.promptTokens || 0, completionTokens: usage.completionTokens || 0,

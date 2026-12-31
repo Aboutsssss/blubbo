@@ -3,6 +3,7 @@ import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, Fi
 import BotAvatar from "./BotAvatar.jsx";
 import { openReview } from "../reviewEvents.js";
 import ContextMeter from "./ContextMeter.jsx";
+import { CostMeter, CostBanner } from "./CostMeter.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
 import FloatingLayer from "./FloatingLayer.jsx";
 import { useSlashMenu, SlashChips, renderSlashMessage } from "./SlashMenu.jsx";
@@ -513,6 +514,7 @@ export default function ChatView({
           <SkinCommandMenu input={input} onDone={() => setInput("")} />
           <SlashChips text={input} onRemove={slash.removeChip} />
           {speechError && <div className="ws-error" role="status">{speechError}</div>}
+          <CostBanner conversation={conversation} streaming={streaming} onOpenSettings={onOpenSettings} />
           <div className="composer-line">
             <input
               ref={fileInputRef}
@@ -557,6 +559,7 @@ export default function ChatView({
               onSelect={(e) => { slash.sync(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }} onClick={(e) => { slash.sync(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }}
               onKeyDown={handleKeyDown} onPaste={handlePaste} rows={1} />
             <div className="composer-spacer" />
+            <CostMeter conversation={conversation} streaming={streaming} onOpenSettings={onOpenSettings} />
             <ContextMeter conversation={conversation} modelId={currentModel?.id} streaming={streaming} onToast={onToast} onOpenSettings={onOpenSettings} />
             <div className="composer-pop-wrap" ref={modelAnchor}>
               <button type="button" className="composer-pill" aria-label="选择模型" onClick={() => { setPlusMenu(false); setPermMenu(false); setModelMenu((v) => !v); }}>

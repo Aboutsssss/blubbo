@@ -1,4 +1,5 @@
 import { providerErrorHint, validateBaseUrl } from "./media.js";
+import { trackCompletion } from "./costs.js";
 // Unified streaming LLM adapter: OpenAI-compatible, Anthropic, Gemini
 
 function parseDataUrl(dataUrl) {
@@ -76,7 +77,8 @@ function buildOpenAiMessages(systemPrompt, messages, supportsVision, passReasoni
 function openaiUsage(u) {
   const promptTokens = Number(u.prompt_tokens ?? u.input_tokens ?? 0);
   const completionTokens = Number(u.completion_tokens ?? u.output_tokens ?? 0);
-  return { promptTokens, completionTokens, totalTokens: Number(u.total_tokens ?? promptTokens + completionTokens) };
+  const cachedTokens = Number(u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.input_tokens_details?.cached_tokens ?? 0);
+  return { promptTokens, completionTokens, totalTokens: Number(u.total_tokens ?? promptTokens + completionTokens), ...(cachedTokens ? { cachedTokens } : {}) };
 }
 
 async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, temperature, reasoningEffort, signal, onDelta, onUsage, onReasoning }) {
@@ -315,7 +317,7 @@ async function streamAnthropic({ forcedTool, model, systemPrompt, messages, tool
   }
 
   let content = "";
-  const anthropicUsage = { promptTokens: 0, completionTokens: 0 };
+  const anthropicUsage = { promptTokens: 0, completionTokens: 0, cachedTokens: 0 };
   const toolBlocks = new Map();
   for await (const data of parseSseStream(res.body)) {
     let ev;
@@ -324,6 +326,7 @@ async function streamAnthropic({ forcedTool, model, systemPrompt, messages, tool
       const u = ev.message.usage;
       anthropicUsage.promptTokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
       anthropicUsage.completionTokens = u.output_tokens || 0;
+      anthropicUsage.cachedTokens = u.cache_read_input_tokens || 0;
       onUsage?.({ ...anthropicUsage });
     } else if (ev.type === "message_delta" && ev.usage) {
       if (ev.usage.input_tokens !== undefined) anthropicUsage.promptTokens = ev.usage.input_tokens;
@@ -445,7 +448,7 @@ async function streamGemini({ forcedTool, model, systemPrompt, messages, tools, 
       const u = ev.usageMetadata;
       const promptTokens = u.promptTokenCount || 0;
       const completionTokens = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
-      onUsage?.({ promptTokens, completionTokens, totalTokens: u.totalTokenCount ?? promptTokens + completionTokens });
+      onUsage?.({ promptTokens, completionTokens, totalTokens: u.totalTokenCount ?? promptTokens + completionTokens, cachedTokens: u.cachedContentTokenCount || 0 });
     }
     const parts = ev.candidates?.[0]?.content?.parts || [];
     for (const part of parts) {
@@ -467,7 +470,9 @@ async function streamGemini({ forcedTool, model, systemPrompt, messages, tools, 
 
 export async function streamCompletion(opts) {
   const providerType = opts.model?.providerType || "openai";
-  if (providerType === "anthropic") return streamAnthropic(opts);
-  if (providerType === "gemini") return streamGemini(opts);
-  return streamOpenAi(opts);
+  return trackCompletion(opts, (tracked) => {
+    if (providerType === "anthropic") return streamAnthropic(tracked);
+    if (providerType === "gemini") return streamGemini(tracked);
+    return streamOpenAi(tracked);
+  });
 }

@@ -17,6 +17,7 @@ import { registerCodingAgentTools, codingAgentsPrompt } from "./coding-agents.js
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
+import { withCostContext, checkCostLimit } from "./costs.js";
 import { addLog, addMemory, addUsage, memoryPrompt, memorySettings } from "./monitor.js";
 import { saveFileBuffer, parseDataUrl, extractText, getFile, readFileBuffer } from "./files.js";
 import { generateImage, generateVideo, resolveMediaModel, mediaModelLabel, resolveVisionModel, mediaAttachment, modelTypeOf } from "./media.js";
@@ -75,7 +76,7 @@ export async function runChatTurn(options) {
     activeConversations.add(conversationId);
   }
   try {
-    return await executeChatTurn({ ...options, sendEvent: options.sendEvent || (() => {}) });
+    return await withCostContext({ conversationId, source: "chat" }, () => executeChatTurn({ ...options, sendEvent: options.sendEvent || (() => {}) }));
   } catch (err) {
     addLog({
       type: "chat",
@@ -131,6 +132,7 @@ async function executeChatTurn({
   const modelId = group ? bot.defaultModelId : (overrideModelId || conv.modelId || bot.defaultModelId);
   let model = models.find((m) => m.id === modelId) || models.find((m) => modelTypeOf(m) === "chat") || models[0];
   if (!model) throw new Error("请先在设置中添加至少一个模型");
+  checkCostLimit();
   if (modelTypeOf(model) !== "chat") {
     model = models.find((m) => m.id === bot.defaultModelId && modelTypeOf(m) === "chat") || models.find((m) => modelTypeOf(m) === "chat") || model;
   }

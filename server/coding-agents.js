@@ -1,3 +1,4 @@
+import { checkCostLimit } from "./costs.js";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
@@ -316,6 +317,7 @@ export async function getCodexReviewSupport() {
 }
 
 export async function runCodingAgent({ agentId, task, cwd, signal, onProgress, review = false }) {
+  checkCostLimit();
   const cfgAll = getCodingAgentsConfig();
   const agentCfg = cfgAll[agentId];
   if (!agentCfg || !agentCfg.enabled) throw new Error("编程智能体 " + agentId + " 未启用，请在 设置 → 编程智能体 中开启。");
