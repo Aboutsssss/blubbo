@@ -433,6 +433,7 @@ async function executeChatTurn({
   let finalText = "";
 
   let lastReasoning = "";
+  let hitMaxSteps = true;
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
     let stepText = "";
@@ -463,7 +464,19 @@ async function executeChatTurn({
         botId: bot.id, botName: bot.name, conversationId,
         durationMs: Date.now() - started, message: "模型请求失败：" + (model.apiKey ? String(err.message).split(model.apiKey).join("***") : err.message)
       });
-      throw err;
+      if (err.name === "AbortError" || signal?.aborted) throw err;
+      // Show the failure in the chat itself instead of only a toast.
+      const errMsg = {
+        id: uid("msg"), role: "assistant", botId: bot.id, botName: bot.name,
+        content: (finalText.trim() ? finalText.trim() + "\n\n" : "") + "回复失败：" + (err.message || String(err)),
+        toolCalls: allToolRecords, modelId: model.id, modelName: model.displayName, media: generatedMedia, mediaError: true,
+        createdAt: new Date().toISOString()
+      };
+      const cs = getConversations();
+      const ci = cs.findIndex((c) => c.id === conversationId);
+      if (ci !== -1) { cs[ci].messages.push(errMsg); cs[ci].updatedAt = new Date().toISOString(); saveConversations(cs); }
+      sendEvent("done", { message: errMsg });
+      return errMsg;
     }
     if (typeof result.reasoningContent === "string") lastReasoning = result.reasoningContent;
     const requestedUsage = recordUsage(usage, false);
@@ -491,6 +504,7 @@ async function executeChatTurn({
 
     const toolCalls = result.toolCalls || [];
     if (toolCalls.length === 0) {
+      hitMaxSteps = false;
       break;
     }
 
@@ -538,6 +552,9 @@ async function executeChatTurn({
       } catch (err) {
         record.isError = true;
         record.result = { error: err.message || String(err) };
+        if (tc.name === "generate_image" || tc.name === "generate_video") {
+          sendEvent("media_progress", { kind: tc.name === "generate_video" ? "video" : "image", status: "failed", message: (tc.name === "generate_video" ? "视频生成失败：" : "图片生成失败：") + (err.message || String(err)) });
+        }
       }
       record.durationMs = Date.now() - t0;
       if (reg?.kind === "mcp" && record.result?.isError) record.isError = true;
@@ -574,8 +591,37 @@ async function executeChatTurn({
     }
   }
 
-  if (!finalText.trim() && allToolRecords.length) {
+  if (!finalText.trim() && allToolRecords.length && hitMaxSteps) {
     finalText = "已达到本次工具调用的最大步数，请继续发送消息以完成任务。";
+  }
+
+  // Never leave the user without a reply: if the model returned no text, explain what happened.
+  if (!finalText.trim()) {
+    const failedMedia = allToolRecords.filter((r) => r.isError && (r.fullName === "generate_image" || r.fullName === "generate_video"));
+    if (generatedMedia.length) {
+      finalText = "已生成" + (generatedMedia.some((m) => m.kind === "video") ? "视频" : "图片") + "，结果见上方。";
+    } else if (failedMedia.length) {
+      const r = failedMedia[failedMedia.length - 1];
+      const msg = r.result && typeof r.result === "object" ? (r.result.error || JSON.stringify(r.result)) : String(r.result || "");
+      finalText = (r.fullName === "generate_video" ? "视频生成失败：" : "图片生成失败：") + msg;
+    } else if (allToolRecords.some((r) => r.isError)) {
+      const r = [...allToolRecords].reverse().find((x) => x.isError);
+      const msg = r.result && typeof r.result === "object" ? (r.result.error || JSON.stringify(r.result)) : String(r.result || "");
+      finalText = "工具「" + r.name + "」调用失败：" + msg;
+    } else {
+      const wantsImage = /(生成|画|绘制|做|来|创作).{0,12}(图片|图像|图|照片|插画|海报)|(图片|图像|照片)生成/.test(String(userText || ""));
+      const wantsVideo = /(生成|做|制作|来).{0,12}(视频|短片|动画)/.test(String(userText || ""));
+      if (wantsImage && !hasImageModel) {
+        finalText = "模型没有返回内容。你似乎想生成图片，但还没有可用的生图模型。请在 设置 → 模型 中添加生图模型，并在 默认生图模型 中选择它；也可以直接发送「/image 图片描述」。";
+      } else if (wantsVideo && !hasVideoModel) {
+        finalText = "模型没有返回内容。你似乎想生成视频，但还没有可用的生视频模型。请在 设置 → 模型 中添加生视频模型，并在 默认生视频模型 中选择它；也可以直接发送「/video 视频描述」。";
+      } else if (wantsImage && hasImageModel) {
+        finalText = "模型没有返回内容，也没有调用生图工具。可以直接发送「/image " + String(userText || "").trim() + "」来生成图片。";
+      } else {
+        finalText = "模型没有返回内容。请重试一次；如果仍然如此，请在 设置 → 模型 中检查当前对话使用的模型（模型：" + (model.displayName || model.modelName) + "）是否可用。";
+      }
+    }
+    sendEvent("delta", { text: finalText });
   }
 
   const assistantMsg = {

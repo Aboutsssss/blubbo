@@ -96,6 +96,39 @@ export function registerLibraryRoutes(app) {
     }
   });
 
+
+  // Import user data from an old Blubbo / agent-studio folder (the folder itself or its data/ subfolder).
+  app.post("/api/import-folder", (req, res) => {
+    try {
+      let src = String(req.body?.path || "").trim().replace(/^["']|["']$/g, "");
+      if (!src) return res.status(400).json({ error: "请填写旧版本文件夹的路径" });
+      src = path.resolve(src);
+      const looksLikeData = (d) => fs.existsSync(d) && ["settings.json", "bots.json", "conversations.json", "models.json"].some((n) => fs.existsSync(path.join(d, n)));
+      if (!looksLikeData(src) && looksLikeData(path.join(src, "data"))) src = path.join(src, "data");
+      if (!looksLikeData(src)) return res.status(400).json({ error: "这个文件夹里没有找到 Blubbo 数据（应包含 data 文件夹或 settings.json 等文件）" });
+      const dest = path.resolve(DATA_DIR);
+      if (src === dest) return res.status(400).json({ error: "选择的就是当前数据目录，无需导入" });
+      if (dest.startsWith(src + path.sep)) return res.status(400).json({ error: "当前数据目录位于所选文件夹内，无法导入" });
+      // Keep a copy of the current data before replacing it.
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const backupDir = dest + ".before-import-" + stamp;
+      if (fs.existsSync(dest)) fs.cpSync(dest, backupDir, { recursive: true });
+      let copied = 0;
+      const skip = new Set([".default-plugins-seeded"]);
+      for (const name of fs.readdirSync(src)) {
+        if (skip.has(name) || name.endsWith(".tmp")) continue;
+        const from = path.join(src, name);
+        if (backupDir.startsWith(from)) continue;
+        fs.rmSync(path.join(dest, name), { recursive: true, force: true });
+        fs.cpSync(from, path.join(dest, name), { recursive: true });
+        copied++;
+      }
+      res.json({ ok: true, copied, from: src, backup: backupDir, restartRequired: true });
+    } catch (err) {
+      res.status(400).json({ error: "导入失败：" + err.message });
+    }
+  });
+
   app.get("/api/backup", (_req, res) => {
     const names = ["settings.json", "models.json", "bots.json", "folders.json", "projects.json", "conversations.json", "mcp.json", "memories.json", "tasks.json", "channels.json", "files.json"];
     const bundle = { app: "blubbo", version: 3, exportedAt: new Date().toISOString(), data: {} };

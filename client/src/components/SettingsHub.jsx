@@ -204,6 +204,19 @@ function ShortcutsCard() {
 
 function BackupCard() {
   const [msg, setMsg] = useState("");
+  const [folder, setFolder] = useState("");
+  const [folderMsg, setFolderMsg] = useState("");
+  const importFolder = async () => {
+    if (!folder.trim()) { setFolderMsg("请先填写旧版本文件夹的路径。"); return; }
+    if (!window.confirm("导入会用旧文件夹里的数据替换当前数据（当前数据会先自动备份一份），确定继续吗？")) return;
+    setFolderMsg("正在导入…");
+    try {
+      const res = await fetch("/api/import-folder", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: folder }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "导入失败");
+      setFolderMsg("导入完成。请在托盘图标上选择「重启」，或关闭后重新打开 Blubbo，然后刷新页面。");
+    } catch (err) { setFolderMsg(err.message); }
+  };
   return <Card title="数据导入导出">
     <Row label="导出备份" hint="包含模型、智能体、对话、技能和文件库。备份中含有 API 密钥，请妥善保存。">
       <a className="btn" href="/api/backup">导出备份</a>
@@ -225,6 +238,11 @@ function BackupCard() {
         }} />
       </label>
     </Row>
+    <Row label="从旧文件夹导入" hint="以前用 启动Blubbo.bat 或 ZIP 版运行过？填写旧的 Blubbo / agent-studio 文件夹路径（里面有 data 文件夹），例如 D:\agent-studio。">
+      <input className="text-input" style={{ width: 260 }} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="例如 D:\agent-studio" />
+      <button className="btn" onClick={importFolder}>导入</button>
+    </Row>
+    {folderMsg && <p className="ws-muted">{folderMsg}</p>}
     {msg && <p className="ws-muted">{msg}</p>}
   </Card>;
 }

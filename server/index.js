@@ -49,6 +49,8 @@ import {
 import { runChatTurn } from "./chat-engine.js";
 import { registerWorkspaceRoutes, startScheduler } from "./workspace.js";
 import { registerLibraryRoutes } from "./library-routes.js";
+import { validateBaseUrl, normalizeBaseUrl } from "./media.js";
+import { registerModelDetectRoute } from "./model-detect.js";
 import { registerPetRoutes } from "./pet-routes.js";
 import { registerPetLibraryRoutes } from "./pets.js";
 import { registerAppearanceRoutes } from "./appearance.js";
@@ -109,7 +111,7 @@ app.get("/api/bootstrap", (_req, res) => {
 
 
 const MODEL_TYPES = new Set(["chat", "image", "video"]);
-const MEDIA_FORMATS = new Set(["openai-images", "generic-http", "openai-videos", "replicate", "fal", "generic-async"]);
+const MEDIA_FORMATS = new Set(["openai-images", "ark-images", "generic-http", "openai-videos", "ark-video", "replicate", "fal", "generic-async"]);
 function normalizeCaps(body, existing = {}) {
   const type = MODEL_TYPES.has(body.modelType) ? body.modelType : (existing.modelType || "chat");
   const caps = body.capabilities || existing.capabilities || {};
@@ -132,6 +134,7 @@ function mediaFields(body, existing = {}) {
 }
 
 // --- Models ---
+registerModelDetectRoute(app);
 app.get("/api/models", (_req, res) => {
   res.json(getModels().map(maskModel));
 });
@@ -141,13 +144,15 @@ app.post("/api/models", (req, res) => {
   if (!body.displayName || !body.modelName) {
     return res.status(400).json({ error: "显示名称和模型标识不能为空" });
   }
+  const baseUrlError = validateBaseUrl(body.baseUrl || "https://api.openai.com/v1");
+  if (baseUrlError) return res.status(400).json({ error: baseUrlError });
   const models = getModels();
   const item = {
     id: uid("model"),
     displayName: String(body.displayName).trim(),
     providerType: body.providerType || "openai",
     providerName: String(body.providerName || "Custom").trim(),
-    baseUrl: String(body.baseUrl || "https://api.openai.com/v1").trim(),
+    baseUrl: normalizeBaseUrl(body.baseUrl || "https://api.openai.com/v1"),
     apiKey: String(body.apiKey || ""),
     modelName: String(body.modelName).trim(),
     capabilities: normalizeCaps(body),
@@ -164,13 +169,17 @@ app.put("/api/models/:id", (req, res) => {
   const idx = models.findIndex((m) => m.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: "模型不存在" });
   const body = req.body || {};
+  if (body.baseUrl !== undefined) {
+    const baseUrlError = validateBaseUrl(body.baseUrl);
+    if (baseUrlError) return res.status(400).json({ error: baseUrlError });
+  }
   const existing = models[idx];
   const updated = {
     ...existing,
     displayName: body.displayName !== undefined ? String(body.displayName).trim() : existing.displayName,
     providerType: body.providerType || existing.providerType,
     providerName: body.providerName !== undefined ? String(body.providerName).trim() : existing.providerName,
-    baseUrl: body.baseUrl !== undefined ? String(body.baseUrl).trim() : existing.baseUrl,
+    baseUrl: body.baseUrl !== undefined ? normalizeBaseUrl(body.baseUrl) : existing.baseUrl,
     apiKey: typeof body.apiKey === "string" && body.apiKey.length > 0 ? body.apiKey : (body.clearApiKey ? "" : existing.apiKey),
     modelName: body.modelName !== undefined ? String(body.modelName).trim() : existing.modelName,
     capabilities: body.capabilities || body.modelType ? normalizeCaps(body, existing) : existing.capabilities,

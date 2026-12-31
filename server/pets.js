@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DATA_DIR, ensureDir, uid, getSettings, saveSettings, getModels, getBots, getPrimaryBotId, getConversations, saveConversations } from "./store.js";
+import { DATA_DIR, ROOT_DIR, ensureDir, uid, getSettings, saveSettings, getModels, getBots, getPrimaryBotId, getConversations, saveConversations } from "./store.js";
 import { zipSync, unzipSync } from "./zip-lite.js";
 import { saveSkill } from "./skills.js";
 import { getFile, fileDiskPath } from "./files.js";
@@ -12,7 +12,7 @@ import {
 } from "./pet-pipeline.js";
 
 export const PETS_DIR = path.join(DATA_DIR, "pets");
-export const BUILTIN_DIR = path.join(DATA_DIR, "..", "public", "pet", "builtin");
+export const BUILTIN_DIR = path.join(ROOT_DIR, "public", "pet", "builtin");
 const JOBS_DIR = path.join(PETS_DIR, "_jobs");
 export const BUILTIN_PET_ID = "blubbo-girl";
 

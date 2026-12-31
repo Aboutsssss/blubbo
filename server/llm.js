@@ -1,3 +1,4 @@
+import { providerErrorHint, validateBaseUrl } from "./media.js";
 // Unified streaming LLM adapter: OpenAI-compatible, Anthropic, Gemini
 
 function parseDataUrl(dataUrl) {
@@ -140,7 +141,8 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new Error(`模型接口错误 (${res.status}): ${errText.slice(0, 500)}`);
+    const hint = providerErrorHint(res.status, errText);
+    throw new Error(`模型接口错误 (${res.status}): ${errText.slice(0, 500)}` + (hint ? "\n提示：" + hint : ""));
   }
 
   const contentType = res.headers.get("content-type") || "";

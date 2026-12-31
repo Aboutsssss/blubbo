@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, "..");
-export const DATA_DIR = path.join(ROOT_DIR, "data");
+// BLUBBO_DATA_DIR lets packaged builds (Windows installer) keep user data outside the install folder.
+export const DATA_DIR = process.env.BLUBBO_DATA_DIR
+  ? path.resolve(process.env.BLUBBO_DATA_DIR)
+  : path.join(ROOT_DIR, "data");
+export const DEFAULT_DATA_DIR = path.join(ROOT_DIR, "data");
 
 export function ensureDir(dir) {
   if (!fs.existsSync(dir)) {

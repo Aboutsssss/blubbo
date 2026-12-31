@@ -21,6 +21,23 @@ Blubbo 是一款在本机运行的多模型 AI 智能体聊天应用，通过浏
 - **桌宠**：应用页面内可拖动、点击对话的卡通桌宠，可在 **设置 → 桌宠** 中开关。它目前显示在浏览器页面内。
 - **其他**：深色和浅色主题、语音输入与朗读、日志和用量统计。频道设置目前只保存配置，尚未实现消息收发。
 
+### Windows 安装包（.exe）
+
+不想自己安装 Node.js 的话，可以从 [GitHub Releases](https://github.com/Aboutsssss/blubbo/releases) 下载：
+
+- `Blubbo-Setup-<版本>-x64.exe`：安装版。按用户安装到 `%LOCALAPPDATA%\Programs\Blubbo`，不需要管理员权限，会创建桌面和开始菜单快捷方式「Blubbo」，并在「设置 → 应用 → 安装的应用」中提供卸载。
+- `Blubbo-<版本>-win-x64-portable.zip`：便携版。解压后双击 `Blubbo.exe`，数据保存在程序旁边的 `data` 文件夹。
+
+两个版本都内置了 Node.js 和依赖。双击 `Blubbo.exe` 会在后台启动服务（没有命令行窗口），并自动打开浏览器；右下角托盘图标可以「打开 Blubbo」「重启」「退出」。再次双击只会打开已经运行的 Blubbo。如果 8795 端口被其他程序占用，会自动改用后面的空闲端口。
+
+安装版的数据保存在 `%APPDATA%\Blubbo\data`，日志在 `%APPDATA%\Blubbo\logs`，升级或卸载都不会删除数据（卸载时会询问是否同时删除，默认保留）。直接运行新版安装包即可升级。
+
+以前用 `启动Blubbo.bat` 或 ZIP 版运行过的话，安装版第一次启动时会询问是否导入旧文件夹的数据；也可以之后在 **设置 → 数据导入导出 → 从旧文件夹导入** 中填写旧的 Blubbo / agent-studio 文件夹路径。
+
+> **SmartScreen 提示**：安装包和 `Blubbo.exe` 目前没有代码签名，Windows 可能显示「Windows 已保护你的电脑」。确认文件来自上面的 Releases 页面后，点击「更多信息」，再点击「仍要运行」即可。
+
+在 Linux 上构建安装包：`scripts/build-windows.sh`（需要 go、nsis、librsvg2-bin、python3）。
+
 ### 环境要求
 
 - Node.js **22.12.0 或更高版本**（推荐 [Node.js LTS](https://nodejs.org/)），包含 npm。
@@ -133,6 +150,23 @@ Blubbo is a locally hosted, multi-model AI agent chat application with a web int
 - **Local browser**: Uses `playwright-core` with Microsoft Edge, Google Chrome, or Chromium already installed on your computer. Preview pages inside Blubbo or take control yourself.
 - **Desktop pet**: A cartoon companion inside the app that you can drag and click to chat. Configure it under **设置 → 桌宠** (Settings → Desktop pet). It currently lives within the browser page.
 - **More**: Light and dark themes, voice input and speech output, logs, and usage statistics. Channel settings currently store configuration only; sending and receiving messages through channels is not implemented.
+
+### Windows installer (.exe)
+
+If you don't want to install Node.js yourself, download from [GitHub Releases](https://github.com/Aboutsssss/blubbo/releases):
+
+- `Blubbo-Setup-<version>-x64.exe`: installer. Installs per user into `%LOCALAPPDATA%\Programs\Blubbo` without administrator rights, creates Desktop and Start-menu shortcuts named "Blubbo", and registers an uninstaller in Installed apps.
+- `Blubbo-<version>-win-x64-portable.zip`: portable build. Unzip and double-click `Blubbo.exe`; data is stored in the `data` folder next to it.
+
+Both bundle Node.js and dependencies. `Blubbo.exe` starts the server in the background (no console window) and opens your browser. The tray icon offers 打开 Blubbo (open), 重启 (restart) and 退出 (quit). Launching it again just opens the running instance. If port 8795 is taken, the next free port is used.
+
+The installed version keeps data in `%APPDATA%\Blubbo\data` and logs in `%APPDATA%\Blubbo\logs`. Upgrades and uninstalls keep your data (uninstall asks whether to delete it; the default is to keep it). Run a newer installer to upgrade.
+
+If you previously used `启动Blubbo.bat` or the ZIP version, the installed app asks on first launch whether to import data from the old folder. You can also do this later under **Settings → 数据导入导出 → 从旧文件夹导入**.
+
+> **SmartScreen warning**: the installer and `Blubbo.exe` are not code-signed, so Windows may show "Windows protected your PC". If the file came from the Releases page above, click "More info" and then "Run anyway".
+
+To build on Linux: `scripts/build-windows.sh` (needs go, nsis, librsvg2-bin, python3).
 
 ### Requirements
 

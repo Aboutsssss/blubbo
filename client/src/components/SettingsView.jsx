@@ -29,7 +29,9 @@ const PROVIDER_PRESETS = [
   { label: "xAI (Grok)", providerType: "openai", providerName: "xAI", baseUrl: "https://api.x.ai/v1", modelName: "grok-2-vision-1212", vision: true },
   { label: "Ollama 本地", providerType: "openai", providerName: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", modelName: "llama3.2-vision", vision: true },
   { label: "Anthropic Claude", providerType: "anthropic", providerName: "Anthropic", baseUrl: "https://api.anthropic.com/v1", modelName: "claude-3-5-sonnet-20241022", vision: true },
-  { label: "Google Gemini", providerType: "gemini", providerName: "Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", modelName: "gemini-2.0-flash", vision: true }
+  { label: "Google Gemini", providerType: "gemini", providerName: "Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", modelName: "gemini-2.0-flash", vision: true },
+  { label: "火山方舟 豆包 对话", providerType: "openai", providerName: "火山方舟", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", modelName: "doubao-seed-2-2-turbo-261215", vision: true },
+  { label: "火山方舟 Agent Plan 对话", providerType: "openai", providerName: "火山方舟 Agent Plan", baseUrl: "https://ark.cn-beijing.volces.com/api/plan/v3", modelName: "doubao-seed-2-2-turbo-261215", vision: true }
 ];
 
 
@@ -69,6 +71,34 @@ export default function SettingsView({
   };
   const [modelForm, setModelForm] = useState(emptyModel);
   const [showModelForm, setShowModelForm] = useState(false);
+  const [detect, setDetect] = useState({ loading: false, open: false, models: [], error: "", hint: "", query: "", source: "" });
+  const detectModels = async () => {
+    setDetect((d) => ({ ...d, loading: true, open: true, error: "", hint: "" }));
+    try {
+      const res = await fetch("/api/models/detect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseUrl: modelForm.baseUrl, apiKey: modelForm.apiKey, providerType: modelForm.providerType, providerName: modelForm.providerName, id: modelForm.id || undefined })
+      });
+      const data = await res.json().catch(() => ({}));
+      setDetect((d) => ({ ...d, loading: false, open: true, models: data.models || [], error: data.ok ? "" : (data.error || "获取模型失败"), hint: data.hint || "", source: data.source || "", query: "" }));
+    } catch (err) {
+      setDetect((d) => ({ ...d, loading: false, open: true, models: [], error: "获取模型失败：" + err.message }));
+    }
+  };
+  const pickDetected = (m) => {
+    setModelForm((prev) => {
+      const next = { ...prev, modelName: m.id };
+      if (!prev.displayName) next.displayName = m.id;
+      const ark = /volces\.com/i.test(prev.baseUrl || "");
+      if (m.kind === "image") { next.modelType = "image"; next.mediaFormat = ark || /seedream/i.test(m.id) ? "ark-images" : "openai-images"; }
+      else if (m.kind === "video") { next.modelType = "video"; next.mediaFormat = ark || /seedance/i.test(m.id) ? "ark-video" : "openai-videos"; }
+      else if (m.kind === "chat") { next.modelType = "chat"; next.capabilities = { ...(prev.capabilities || {}), text: true, vision: Boolean(m.vision), tools: prev.capabilities?.tools !== false }; }
+      return next;
+    });
+    setDetect((d) => ({ ...d, open: false }));
+  };
+
 
   // --- Bots Form ---
   const emptyBot = {
@@ -150,10 +180,15 @@ export default function SettingsView({
   const saveModelForm = async (e) => {
     e.preventDefault();
     if (!modelForm.displayName.trim() || !modelForm.modelName.trim()) return;
-    if (modelForm.id) {
-      await actions.updateModel(modelForm.id, modelForm);
-    } else {
-      await actions.createModel(modelForm);
+    try {
+      if (modelForm.id) {
+        await actions.updateModel(modelForm.id, modelForm);
+      } else {
+        await actions.createModel(modelForm);
+      }
+    } catch (err) {
+      window.alert("保存模型失败：" + (err.message || err));
+      return;
     }
     setModelForm(emptyModel);
     setShowModelForm(false);
@@ -336,6 +371,10 @@ export default function SettingsView({
                           ["OpenAI 视频", "video", "openai-videos", "OpenAI", "https://api.openai.com/v1", "sora-2"],
                           ["Replicate 视频", "video", "replicate", "Replicate", "https://api.replicate.com/v1", "owner/model"],
                           ["fal 视频", "video", "fal", "fal", "https://queue.fal.run", "fal-ai/model"],
+                          ["火山方舟 豆包 生图 (Seedream)", "image", "ark-images", "火山方舟", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seedream-5-0-pro-260628"],
+                          ["火山方舟 Agent Plan 生图 (Seedream)", "image", "ark-images", "火山方舟 Agent Plan", "https://ark.cn-beijing.volces.com/api/plan/v3", "doubao-seedream-5.0-pro"],
+                          ["火山方舟 豆包 生视频 (Seedance)", "video", "ark-video", "火山方舟", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seedance-2-0-260128"],
+                          ["火山方舟 Agent Plan 生视频 (Seedance)", "video", "ark-video", "火山方舟 Agent Plan", "https://ark.cn-beijing.volces.com/api/plan/v3", "doubao-seedance-2.0"],
                           ["通用视频任务", "video", "generic-async", "Custom", "https://example.com/v1", "video-model"]
                         ].map(([label, modelType, mediaFormat, providerName, baseUrl, modelName]) => (
                           <button key={label} type="button" className="btn btn-sm" onClick={() => setModelForm((prev) => ({
@@ -379,7 +418,35 @@ export default function SettingsView({
                         />
                       </div>
                       <div className="form-field">
-                        <label>模型标识 (Model ID) *</label>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <label>模型标识 (Model ID) *</label>
+                          <button type="button" className="btn btn-sm" onClick={detectModels} disabled={detect.loading} title="用 Base URL 和 API Key 获取可用模型列表">{detect.loading ? "获取中…" : "获取模型"}</button>
+                        </div>
+                        {detect.open && (
+                          <div className="model-detect-panel" style={{ border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 8, marginBottom: 6 }}>
+                            {detect.loading && <p className="ws-muted">正在获取模型列表…</p>}
+                            {!detect.loading && detect.error && <p style={{ color: "#c0392b", margin: "4px 0", whiteSpace: "pre-wrap" }}>{detect.error}</p>}
+                            {!detect.loading && detect.hint && <p className="ws-muted" style={{ margin: "4px 0" }}>{detect.hint}</p>}
+                            {!detect.loading && detect.models.length > 0 && (
+                              <>
+                                <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+                                  <input className="text-input" style={{ flex: 1 }} placeholder="搜索模型 ID" value={detect.query} onChange={(e) => setDetect((d) => ({ ...d, query: e.target.value }))} autoFocus />
+                                  <span className="ws-muted" style={{ whiteSpace: "nowrap" }}>共 {detect.models.length} 个{detect.source === "curated" ? "（常用列表）" : ""}</span>
+                                  <button type="button" className="btn btn-sm" onClick={() => setDetect((d) => ({ ...d, open: false }))}>关闭</button>
+                                </div>
+                                <div style={{ maxHeight: 240, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
+                                  {detect.models.filter((m) => !detect.query || (m.id + " " + (m.name || "")).toLowerCase().includes(detect.query.toLowerCase())).map((m) => (
+                                    <button type="button" key={m.id} className="btn btn-sm" style={{ display: "flex", justifyContent: "space-between", textAlign: "left", gap: 8, opacity: m.kind === "embedding" ? 0.6 : 1 }} onClick={() => pickDetected(m)} disabled={m.kind === "embedding"} title={m.kind === "embedding" ? "向量模型不能用于对话" : "点击填入模型标识"}>
+                                      <span>{m.id}{m.name && m.name !== m.id ? " · " + m.name : ""}</span>
+                                      <span className="ws-muted">{(m.tags || []).join(" / ")}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                            {!detect.loading && detect.models.length === 0 && <button type="button" className="btn btn-sm" onClick={() => setDetect((d) => ({ ...d, open: false }))}>关闭</button>}
+                          </div>
+                        )}
                         <input
                           className="text-input"
                           placeholder="gpt-4o / deepseek-chat / qwen-vl-max"
@@ -418,9 +485,11 @@ export default function SettingsView({
                           <select className="select-input" value={modelForm.mediaFormat || ""} onChange={(e) => setModelForm({ ...modelForm, mediaFormat: e.target.value })}>
                             {modelForm.modelType === "image" ? <>
                               <option value="openai-images">OpenAI 兼容 /images/generations</option>
+                              <option value="ark-images">火山方舟 Seedream /images/generations</option>
                               <option value="generic-http">通用 HTTP（自定义路径）</option>
                             </> : <>
                               <option value="openai-videos">OpenAI Sora 兼容 /videos</option>
+                              <option value="ark-video">火山方舟 Seedance 视频任务 /contents/generations/tasks</option>
                               <option value="replicate">Replicate</option>
                               <option value="fal">fal.ai 队列</option>
                               <option value="generic-async">通用异步任务（提交 + 轮询）</option>

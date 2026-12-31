@@ -9,13 +9,90 @@ export const MEDIA_PRESETS = [
   { id: "openai-video", label: "OpenAI Sora 兼容 (/v1/videos)", modelType: "video", mediaFormat: "openai-videos", providerType: "openai", providerName: "OpenAI", baseUrl: "https://api.openai.com/v1", modelName: "sora-2", tested: false },
   { id: "replicate-video", label: "Replicate 视频模型", modelType: "video", mediaFormat: "replicate", providerType: "openai", providerName: "Replicate", baseUrl: "https://api.replicate.com/v1", modelName: "owner/model", tested: false },
   { id: "fal-video", label: "fal.ai 队列视频模型", modelType: "video", mediaFormat: "fal", providerType: "openai", providerName: "fal", baseUrl: "https://queue.fal.run", modelName: "fal-ai/model", tested: false },
+  { id: "ark-chat", label: "火山方舟 豆包 对话", modelType: "chat", mediaFormat: "", providerType: "openai", providerName: "火山方舟", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", modelName: "doubao-seed-2-2-turbo-261215", tested: false },
+  { id: "ark-plan-chat", label: "火山方舟 Agent Plan 对话", modelType: "chat", mediaFormat: "", providerType: "openai", providerName: "火山方舟 Agent Plan", baseUrl: "https://ark.cn-beijing.volces.com/api/plan/v3", modelName: "doubao-seed-2-2-turbo-261215", tested: false },
+  { id: "ark-image", label: "火山方舟 豆包 生图 (Seedream)", modelType: "image", mediaFormat: "ark-images", providerType: "openai", providerName: "火山方舟", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", modelName: "doubao-seedream-5-0-pro-260628", tested: false },
+  { id: "ark-plan-image", label: "火山方舟 Agent Plan 生图 (Seedream)", modelType: "image", mediaFormat: "ark-images", providerType: "openai", providerName: "火山方舟 Agent Plan", baseUrl: "https://ark.cn-beijing.volces.com/api/plan/v3", modelName: "doubao-seedream-5.0-pro", tested: false },
+  { id: "ark-video", label: "火山方舟 豆包 生视频 (Seedance)", modelType: "video", mediaFormat: "ark-video", providerType: "openai", providerName: "火山方舟", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", modelName: "doubao-seedance-2-0-260128", tested: false },
+  { id: "ark-plan-video", label: "火山方舟 Agent Plan 生视频 (Seedance)", modelType: "video", mediaFormat: "ark-video", providerType: "openai", providerName: "火山方舟 Agent Plan", baseUrl: "https://ark.cn-beijing.volces.com/api/plan/v3", modelName: "doubao-seedance-2.0", tested: false },
   { id: "generic-video", label: "通用异步任务（提交 + 轮询，MiniMax / 可灵风格模板）", modelType: "video", mediaFormat: "generic-async", providerType: "openai", providerName: "Custom", baseUrl: "https://example.com/v1", modelName: "video-model", tested: false }
 ];
+
+
+// Endpoint suffixes users sometimes paste into the Base URL field; they are appended by the app itself.
+const ENDPOINT_SUFFIXES = [
+  /\/images\/generations$/i,
+  /\/images\/edits$/i,
+  /\/chat\/completions$/i,
+  /\/completions$/i,
+  /\/responses$/i,
+  /\/messages$/i,
+  /\/contents\/generations\/tasks(\/.*)?$/i,
+  /\/videos(\/.*)?$/i
+];
+
+export function normalizeBaseUrl(raw) {
+  let url = String(raw || "").trim().replace(/^["'`]+|["'`]+$/g, "");
+  url = url.replace(/\/+$/, "");
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const re of ENDPOINT_SUFFIXES) {
+      if (re.test(url)) { url = url.replace(re, "").replace(/\/+$/, ""); changed = true; }
+    }
+  }
+  return url;
+}
+
+// Returns a Chinese error message if the Base URL is not a usable http(s) URL, otherwise null.
+export function validateBaseUrl(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "Base URL 不能为空";
+  if (/\s/.test(value) || /^(npx|npm|pnpm|yarn|curl|pip|uvx?)\b/i.test(value) || (!/^https?:\/\//i.test(value) && /\//.test(value) && !/^[\w.-]+(:\d+)?(\/|$)/.test(value))) {
+    return "Base URL 看起来是一段命令或说明文字，不是接口地址。请只填写以 https:// 开头的地址，例如火山方舟：https://ark.cn-beijing.volces.com/api/v3（Agent Plan 为 https://ark.cn-beijing.volces.com/api/plan/v3）。";
+  }
+  const withScheme = /^https?:\/\//i.test(value) ? value : "https://" + value;
+  try {
+    const u = new URL(withScheme);
+    if (!u.hostname) throw new Error("no host");
+  } catch {
+    return "Base URL 格式不正确，请填写以 https:// 开头的接口地址，例如 https://ark.cn-beijing.volces.com/api/v3";
+  }
+  if (!/^https?:\/\//i.test(value)) return "Base URL 需要以 http:// 或 https:// 开头，例如 https://ark.cn-beijing.volces.com/api/v3";
+  return null;
+}
+
+export function isArkModel(model) {
+  if (["ark-images", "ark-video"].includes(model?.mediaFormat)) return true;
+  if (/seedream|seedance|doubao/i.test(String(model?.modelName || ""))) return true;
+  try { return /(^|\.)volces\.com$|(^|\.)volcengineapi\.com$/i.test(new URL(normalizeBaseUrl(model?.baseUrl)).hostname); } catch { return false; }
+}
+
+function requestIdOf(res, json) {
+  return res?.headers?.get("x-request-id") || res?.headers?.get("x-tt-logid") || json?.request_id || json?.error?.request_id || "";
+}
+
+export function providerErrorHint(status, message = "") {
+  const m = String(message || "");
+  if (status === 400) return "请求参数有误：请检查模型 ID、尺寸（Seedream 5.0 建议用 2K）等参数。";
+  if (status === 401 || status === 403) return "API Key 错误或没有权限：请检查 API Key 是否正确、是否与 Base URL 对应（Agent Plan 需要专属 API Key），以及该模型是否已开通。";
+  if (status === 404) return "模型 ID 或接口地址错误：请检查模型 ID 是否正确，Base URL 是否只填到 /api/v3 或 /api/plan/v3（不要带 /images/generations 等路径）。";
+  if (status === 429) return "请求过于频繁或额度不足：请稍后重试，并检查账户余额或套餐额度。";
+  if (status >= 500) return "服务端错误：请稍后重试；如果持续失败，请检查 Base URL 是否正确（火山方舟应为 https://ark.cn-beijing.volces.com/api/v3 或 Agent Plan 的 https://ark.cn-beijing.volces.com/api/plan/v3，且不要包含 /images/generations）、模型 ID 是否正确，并把 Request id 提供给服务商排查。";
+  if (/failed to parse url/i.test(m)) return "Base URL 不是有效的网址，请在设置 → 模型中修改。";
+  return "";
+}
+
+function baseUrlProblem(model) {
+  const err = validateBaseUrl(model?.baseUrl);
+  if (!err) return null;
+  return new Error("模型「" + (model?.displayName || model?.modelName || "") + "」的 Base URL 无效（当前值：" + String(model?.baseUrl || "").slice(0, 160) + "）。" + err);
+}
 
 function joinUrl(base, p) {
   if (!p) return base;
   if (/^https?:\/\//i.test(p)) return p;
-  return String(base || "").replace(/\/+$/, "") + "/" + String(p).replace(/^\/+/, "");
+  return normalizeBaseUrl(base) + "/" + String(p).replace(/^\/+/, "");
 }
 
 function authHeaders(model) {
@@ -53,13 +130,23 @@ function fillTemplate(tpl, vars) {
 }
 
 async function fetchJson(url, options = {}) {
-  const res = await fetch(url, { ...options, signal: options.signal || AbortSignal.timeout(120000) });
+  let res;
+  try {
+    res = await fetch(url, { ...options, signal: options.signal || AbortSignal.timeout(120000) });
+  } catch (err) {
+    if (err.name === "AbortError" || err.name === "TimeoutError") throw err;
+    const cause = err.cause?.code || err.cause?.message || "";
+    throw new Error("无法连接接口 " + url + "：" + err.message + (cause ? "（" + cause + "）" : "") + "。请检查 Base URL 和网络连接。");
+  }
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch {}
   if (!res.ok) {
     const msg = json?.error?.message || json?.error || json?.message || json?.detail || text.slice(0, 300);
-    throw new Error("HTTP " + res.status + ": " + (typeof msg === "string" ? msg : JSON.stringify(msg)));
+    const msgText = typeof msg === "string" ? msg : JSON.stringify(msg);
+    const rid = requestIdOf(res, json) || (text.match(/Request id:\s*([0-9a-f]+)/i) || [])[1] || "";
+    const hint = providerErrorHint(res.status, msgText);
+    throw new Error("HTTP " + res.status + ": " + msgText + (rid && !msgText.includes(rid) ? " Request id: " + rid : "") + (hint ? "\n提示：" + hint : ""));
   }
   return json;
 }
@@ -143,10 +230,25 @@ async function saveImageResult(item, model, meta) {
 export async function generateImage({ prompt, model, size, meta = {}, signal }) {
   if (!model) throw new Error("没有可用的生图模型，请先在设置 → 模型中添加生图模型");
   if (!String(prompt || "").trim()) throw new Error("请输入生图提示词");
-  const format = model.mediaFormat || "openai-images";
+  const problem = baseUrlProblem(model);
+  if (problem) throw problem;
+  let format = model.mediaFormat || "openai-images";
   const cfg = model.mediaConfig || {};
+  // Existing Ark models saved as "OpenAI 兼容" still need the Ark request shape.
+  if (format === "openai-images" && isArkModel(model)) format = "ark-images";
   let items = [];
-  if (format === "generic-http") {
+  if (format === "ark-images") {
+    const url = joinUrl(model.baseUrl, cfg.generatePath || "/images/generations");
+    const body = { model: model.modelName, prompt, response_format: cfg.responseFormat || "url", watermark: cfg.watermark === true };
+    const chosenSize = size || cfg.size;
+    if (chosenSize) body.size = chosenSize;
+    if (cfg.extraBody && typeof cfg.extraBody === "object") Object.assign(body, cfg.extraBody);
+    const json = await fetchJson(url, { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders(model) }, body: JSON.stringify(body), signal });
+    const arr = Array.isArray(json?.data) ? json.data : [];
+    const failed = arr.find((d) => d && d.error);
+    items = arr.filter((d) => d && !d.error).map((d) => ({ b64: d.b64_json || d.b64, url: d.url }));
+    if (!items.length && failed) throw new Error("生图失败：" + (failed.error?.message || JSON.stringify(failed.error)));
+  } else if (format === "generic-http") {
     const url = joinUrl(model.baseUrl, cfg.generatePath || "/images/generations");
     const body = cfg.bodyTemplate && Object.keys(cfg.bodyTemplate).length
       ? fillTemplate(cfg.bodyTemplate, { prompt, model: model.modelName, size: size || cfg.size || "" })
@@ -181,6 +283,13 @@ function videoSubmitSpec(model, prompt, opts) {
   const cfg = model.mediaConfig || {};
   const vars = { prompt, model: model.modelName, seconds: opts.seconds || cfg.seconds || "4", size: opts.size || cfg.size || "" };
   switch (model.mediaFormat) {
+    case "ark-video": {
+      const content = [{ type: "text", text: prompt }];
+      for (const img of opts.images || []) content.push({ type: "image_url", image_url: { url: img } });
+      const body = { model: model.modelName, content };
+      if (cfg.extraBody && typeof cfg.extraBody === "object") Object.assign(body, cfg.extraBody);
+      return { url: joinUrl(model.baseUrl, cfg.submitPath || "/contents/generations/tasks"), body };
+    }
     case "replicate":
       return {
         url: model.modelName.includes(":") || /^[0-9a-f]{32,}$/i.test(model.modelName)
@@ -211,6 +320,7 @@ function videoSubmitSpec(model, prompt, opts) {
 function jobIdFrom(model, json) {
   const cfg = model.mediaConfig || {};
   if (cfg.jobIdPath) return getPath(json, cfg.jobIdPath);
+  if (model.mediaFormat === "ark-video") return json?.id;
   if (model.mediaFormat === "fal") return json?.request_id;
   if (model.mediaFormat === "generic-async") return json?.task_id || json?.id || json?.data?.task_id;
   return json?.id;
@@ -221,6 +331,7 @@ async function pollVideo(model, jobId, submitJson) {
   let url;
   if (model.mediaFormat === "fal") url = submitJson?.status_url || joinUrl(model.baseUrl, "/" + model.modelName + "/requests/" + jobId + "/status");
   else if (model.mediaFormat === "replicate") url = submitJson?.urls?.get || joinUrl(model.baseUrl, "/predictions/" + jobId);
+  else if (model.mediaFormat === "ark-video") url = joinUrl(model.baseUrl, String(cfg.pollPath || "/contents/generations/tasks/{id}").replace("{id}", encodeURIComponent(jobId)));
   else if (model.mediaFormat === "generic-async") url = joinUrl(model.baseUrl, String(cfg.pollPath || "/query/video_generation?task_id={id}").replace("{id}", encodeURIComponent(jobId)));
   else url = joinUrl(model.baseUrl, String(cfg.pollPath || "/videos/{id}").replace("{id}", encodeURIComponent(jobId)));
   const json = await fetchJson(url, { headers: authHeaders(model) });
@@ -261,6 +372,11 @@ async function fetchVideoResult(model, jobId, pollJson, submitJson) {
     if (!out) throw new Error("Replicate 返回中没有视频地址");
     return downloadToBuffer(out, model);
   }
+  if (model.mediaFormat === "ark-video") {
+    const u = getPath(pollJson, cfg.videoUrlPath || "content.video_url");
+    if (!u) throw new Error("火山方舟返回结果中没有视频地址（content.video_url）");
+    return downloadToBuffer(u, model);
+  }
   // generic-async
   let u = getPath(pollJson, cfg.videoUrlPath || "video_url");
   if (Array.isArray(u)) u = u[0];
@@ -278,6 +394,9 @@ async function fetchVideoResult(model, jobId, pollJson, submitJson) {
 export async function generateVideo({ prompt, model, seconds, size, meta = {}, onProgress, signal, pollIntervalMs = 2000, timeoutMs = 15 * 60 * 1000 }) {
   if (!model) throw new Error("没有可用的生视频模型，请先在设置 → 模型中添加生视频模型");
   if (!String(prompt || "").trim()) throw new Error("请输入生视频提示词");
+  const problem = baseUrlProblem(model);
+  if (problem) throw problem;
+  if ((model.mediaFormat === "openai-videos" || !model.mediaFormat) && isArkModel(model)) model = { ...model, mediaFormat: "ark-video" };
   const spec = videoSubmitSpec(model, prompt, { seconds, size });
   onProgress?.({ status: "submitting", progress: 0, message: "正在提交视频生成任务…" });
   const submitJson = await fetchJson(spec.url, { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders(model) }, body: JSON.stringify(spec.body), signal });
