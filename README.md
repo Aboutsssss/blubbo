@@ -6,6 +6,8 @@
 
 Blubbo 是一款在本机运行的多模型 AI 智能体聊天应用，通过浏览器使用，界面为简体中文。首次启动会自动创建默认数据和新的 `data/` 文件夹。
 
+![Blubbo 外观设置](docs/images/appearance-settings.png)
+
 ### 功能
 
 - **多模型**：支持 OpenAI、Anthropic、Google Gemini 和 OpenAI 兼容接口（如 DeepSeek、OpenRouter、通义千问、Ollama），可用于文本对话、视觉识图、生成图片和生成视频。
@@ -116,6 +118,8 @@ kill "$(cat "$HOME/Blubbo/logs/blubbo.pid")"
 ## English
 
 Blubbo is a locally hosted, multi-model AI agent chat application with a web interface. The interface is in Simplified Chinese. On first launch, Blubbo creates its `data/` folder and default content automatically.
+
+![Blubbo appearance settings](docs/images/appearance-settings.png)
 
 ### Features
 
