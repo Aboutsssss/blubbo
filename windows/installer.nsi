@@ -7,7 +7,7 @@ Var AutoUpdate
 
 !define APPNAME "Blubbo"
 !ifndef VERSION
-!define VERSION "1.0.4"
+!define VERSION "1.0.5"
 !endif
 !define PUBLISHER "Blubbo"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Blubbo"

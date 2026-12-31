@@ -82,7 +82,7 @@ app.use(express.json({ limit: "30mb" }));
 
 // Health check
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, name: "Blubbo", version: "1.0.4", time: new Date().toISOString() });
+  res.json({ ok: true, name: "Blubbo", version: "1.0.5", time: new Date().toISOString() });
 });
 
 // Bootstrap all state in one request

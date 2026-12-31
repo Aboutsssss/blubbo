@@ -30,7 +30,7 @@ var iconData []byte
 const (
 	appName     = "Blubbo"
 	defaultPort = 8795
-	version     = "1.0.4"
+	version     = "1.0.5"
 )
 
 var (

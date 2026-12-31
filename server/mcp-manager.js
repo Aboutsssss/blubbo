@@ -66,7 +66,7 @@ export async function connectMcpServer(input) {
 
   try {
     const client = new Client(
-      { name: "agent-studio", version: "1.0.4" },
+      { name: "agent-studio", version: "1.0.5" },
       { capabilities: {} }
     );
 
