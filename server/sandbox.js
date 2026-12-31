@@ -1,4 +1,5 @@
 import { analyzePowerShell } from "./powershell-parse.js";
+import { isolationFileAccess } from "./windows-sandbox.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -157,9 +158,11 @@ export function checkFileAccess(target, conv, action = "访问") {
   const sensitive = checkSensitivePath(target);
   if (sensitive) return { ok: false, error: sensitive };
   const cfg = getSandboxSettings();
-  if (!cfg.enabled || !cfg.fileScope) return { ok: true };
   const base = conv?.workspacePath || process.cwd();
   const real = canonicalPath(target, base);
+  const isolated = isolationFileAccess(real, conv, action);
+  if (isolated && !isolated.ok) return isolated;
+  if (!cfg.enabled || !cfg.fileScope) return { ok: true };
   if (allowedRoots(conv).some((root) => isWithin(root, real))) return { ok: true };
   return {
     ok: false,

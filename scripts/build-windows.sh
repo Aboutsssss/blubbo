@@ -51,6 +51,9 @@ cp "$ROOT/windows/icon/blubbo.ico" "$L/blubbo.ico"
   && go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo -64 -o resource_windows.syso versioninfo.json \
   && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o Blubbo.exe .)
 
+echo "==> Building Windows sandbox"
+(cd "$ROOT/windows/sandbox" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o "$WORK/BlubboSandbox.exe" .)
+
 echo "==> Assembling app"
 PKG="$WORK/pkg"
 mkdir -p "$PKG/app" "$PKG/runtime"
@@ -68,6 +71,7 @@ if [ -d "$WORK/node-$NODE_VERSION-win-x64/node_modules/npm" ]; then
 fi
 cp "$WORK/node-$NODE_VERSION-win-x64/LICENSE" "$PKG/runtime/NODE-LICENSE.txt"
 cp "$L/Blubbo.exe" "$PKG/Blubbo.exe"
+cp "$WORK/BlubboSandbox.exe" "$PKG/BlubboSandbox.exe"
 
 echo "==> Building installer"
 cp "$ROOT/windows/icon/blubbo.ico" "$WORK/blubbo.ico"

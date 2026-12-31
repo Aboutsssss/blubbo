@@ -1,4 +1,5 @@
 import { checkFileAccess, checkCommand, logSandboxBlock } from "./sandbox.js";
+import { getIsolationSettings, isolationStatus } from "./windows-sandbox.js";
 import fs from "node:fs";
 import path from "node:path";
 import { runShell, startBackgroundShell, pollBackgroundShell, stopBackgroundShell } from "./command-runner.js";
@@ -33,6 +34,8 @@ const RISKY = [
 export function isRiskyCommand(command) {
   return RISKY.some((re) => re.test(String(command || ""))) || (process.platform === "win32" && isPowerShellRisky(command));
 }
+
+const ISOLATION_NETWORK_RE = /https?:\/\/|\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|nc|ncat|ssh|scp|sftp|ftp|telnet|bitsadmin|start-bitstransfer|ping|nslookup|resolve-dnsname|test-netconnection)\b|\b(npm|pnpm|yarn|pip|pip3|git|cargo|go|gem)\s+(install|i|add|clone|fetch|pull|push|download|get)\b/i;
 
 const inside = (rootDir, target) => isInsideWorkspace(rootDir, target);
 const resolveTarget = (workspace, p) => resolveWorkspaceTarget(workspace, p);
@@ -91,7 +94,8 @@ export function registerAgentTools({
         properties: {
           command: { type: "string", description: "要执行的命令。" + (environment ? shellInstructions(environment) : "") },
           timeoutSec: { type: "integer", description: "可选：单次命令超时秒数（10~3600）" },
-          background: { type: "boolean", description: "可选：设为 true 时在后台启动命令并立即返回 jobId" }
+          background: { type: "boolean", description: "可选：设为 true 时在后台启动命令并立即返回 jobId" },
+          network: { type: "boolean", description: "可选：系统沙箱中的命令需要联网时设为 true，由用户批准。严格模式默认禁止联网。" }
         },
         required: ["command"]
       }
@@ -100,7 +104,36 @@ export function registerAgentTools({
       if (!command) return { error: "命令为空" };
       const sandbox = checkCommand(command, conv);
       if (!sandbox.ok) return { denied: true, error: sandbox.error };
-      if (sandbox.network) {
+      const isolationCfg = getIsolationSettings();
+      let isolation;
+      if (isolationCfg.mode !== "off") {
+        if (!workspace) return { denied: true, error: "启用系统沙箱后，请先为当前对话选择项目文件夹。" };
+        const wantsNetwork = args?.network === true || ISOLATION_NETWORK_RE.test(command);
+        isolation = { root: workspace, network: false };
+        if (wantsNetwork) {
+          if (isolationCfg.mode === "strict" && !isolationCfg.strictAllowNetworkApproval) {
+            return { denied: true, error: "严格沙箱禁止命令访问网络。命令未执行。" };
+          }
+          const approval = await gateTool({
+            category: "outbound", toolName: "run_command:sandbox-network", kind: "network",
+            summary: "允许此沙箱命令访问网络：" + command, risky: true, forceAsk: true,
+            conv, settings, sendEvent, signal, bot
+          });
+          if (!approval.allowed) return { denied: true, error: approval.error || "用户拒绝该命令访问网络" };
+          isolation.network = true;
+        }
+        const status = await isolationStatus();
+        if (!status.available) {
+          if (isolationCfg.fallback !== "ask") return { denied: true, error: "系统沙箱不可用，命令未执行：" + status.reason };
+          const fallback = await gateTool({
+            category: "command", toolName: "run_command:sandbox-fallback", kind: "command",
+            summary: "系统沙箱不可用（" + status.reason + "）。是否仅本次在系统沙箱外执行：" + command,
+            risky: true, forceAsk: true, conv, settings, sendEvent, signal, bot
+          });
+          if (!fallback.allowed) return { denied: true, error: fallback.error || "用户拒绝在系统沙箱外执行命令" };
+          isolation.fallbackApproved = true;
+        }
+      } else if (sandbox.network) {
         const netRes = await gateTool({
           category: "outbound", toolName: "run_command:network", kind: "network",
           summary: "命令访问网络：" + command, risky: true, forceAsk: true,
@@ -126,12 +159,14 @@ export function registerAgentTools({
 
       if (args?.background === true) {
         const started = await startBackgroundShell(command, cwd, {
-          environment, timeout: Math.max(timeoutMs, 300000), beforeSnapshot: before, cmdSnap
+          environment, timeout: Math.max(timeoutMs, 300000), beforeSnapshot: before, cmdSnap, ...(isolation ? { isolation } : {})
         });
+        if (started.error) return { error: started.error, denied: true };
         return { ok: true, background: true, ...started, note: "命令已在后台启动，请使用 command_status 查询输出和完成状态。" };
       }
 
-      const result = await runShell(command, cwd, signal, { ...(environment ? { environment } : {}), timeout: timeoutMs });
+      const result = await runShell(command, cwd, signal, { ...(environment ? { environment } : {}), timeout: timeoutMs, ...(isolation ? { isolation } : {}) });
+      if (isolation?.fallbackApproved) result.sandbox = { mode: isolationCfg.mode, fallback: true, note: "用户仅批准本次在系统沙箱外执行。" };
       if (fileTracker && before) {
         try {
           const found = await fileTracker.finishCommand(before);

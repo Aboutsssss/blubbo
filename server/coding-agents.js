@@ -1,4 +1,5 @@
 import { checkCostLimit } from "./costs.js";
+import { getIsolationSettings } from "./windows-sandbox.js";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
@@ -316,8 +317,12 @@ export async function getCodexReviewSupport() {
   return bin ? probeCodexReview(bin) : false;
 }
 
-export async function runCodingAgent({ agentId, task, cwd, signal, onProgress, review = false }) {
+export async function runCodingAgent({ agentId, task, cwd, signal, onProgress, review = false, isolationApproved = false }) {
   checkCostLimit();
+  const isolation = getIsolationSettings();
+  if (isolation.mode === "strict" || (isolation.mode !== "off" && !isolationApproved)) {
+    throw new Error("系统沙箱已启用。外部编程智能体不在 Blubbo 沙箱内运行，因此未启动。请使用当前 Bot 模型，或在设置中关闭系统沙箱。");
+  }
   const cfgAll = getCodingAgentsConfig();
   const agentCfg = cfgAll[agentId];
   if (!agentCfg || !agentCfg.enabled) throw new Error("编程智能体 " + agentId + " 未启用，请在 设置 → 编程智能体 中开启。");
@@ -496,6 +501,21 @@ export function registerCodingAgentTools({ tools, toolRegistry, conv, settings, 
       const guard = checkFileAccess(targetCwd, conv, "在目录中运行编程智能体");
       if (!guard.ok) { logSandboxBlock(conv, guard.error); return { denied: true, error: guard.error }; }
 
+      let isolationApproved = false;
+      const isolation = getIsolationSettings();
+      if (isolation.mode !== "off") {
+        if (isolation.mode === "strict" || isolation.fallback !== "ask") {
+          return { denied: true, error: "系统沙箱已启用。外部编程智能体需要访问自身的登录信息和网络，不能在 Blubbo 沙箱内运行。严格模式下不允许调用外部编程智能体；标准模式下可在设置中允许逐次批准降级执行。" };
+        }
+        const approval = await gateTool({
+          category: "command", toolName: "delegate_coding_task:sandbox-fallback", kind: "command",
+          summary: "外部编程智能体 (" + agentId + ") 将在 Blubbo 系统沙箱外运行，并可访问网络。是否仅本次允许：" + task.slice(0, 120),
+          risky: true, forceAsk: true, conv, settings, sendEvent, signal, bot
+        });
+        if (!approval.allowed) return { denied: true, error: approval.error || "用户拒绝在系统沙箱外运行编程智能体" };
+        isolationApproved = true;
+      }
+
       const cmdGate = await gateTool({
         category: "command",
         toolName: "delegate_coding_task:" + agentId,
@@ -522,7 +542,7 @@ export function registerCodingAgentTools({ tools, toolRegistry, conv, settings, 
       if (checkpoint) { try { cmdSnap = await checkpoint.prepareCommand(targetCwd); } catch {} }
 
       const result = await runCodingAgent({
-        agentId, task, cwd: targetCwd, signal,
+        agentId, task, cwd: targetCwd, signal, isolationApproved,
         onProgress: (text) => sendEvent?.("activity", { kind: "status", status: (agentId === "codex" ? "Codex" : "Pi") + "：" + text.slice(0, 60) })
       });
 

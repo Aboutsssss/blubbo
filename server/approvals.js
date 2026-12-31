@@ -1,4 +1,5 @@
 import { uid, getSettings } from "./store.js";
+import { getIsolationSettings } from "./windows-sandbox.js";
 import { addLog } from "./monitor.js";
 import { pushNotification } from "./notifications.js";
 
@@ -108,6 +109,10 @@ export async function gateTool({
   const policy = policies[category] || "ask";
   const conversationId = conv?.id || "";
   const toolKey = toolName || kind || category;
+  const isolation = getIsolationSettings();
+  if (isolation.mode !== "off" && (category === "computer" || category === "browser" || category === "outbound" || category === "mcp" || category === "send" || kind === "browser" || kind === "network")) {
+    forceAsk = true;
+  }
 
   if (policy === "deny") {
     const catLabel = TOOL_CATEGORIES.find((c) => c.id === category)?.label || category;

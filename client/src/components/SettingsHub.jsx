@@ -1,3 +1,4 @@
+import IsolationSettings from "./IsolationSettings.jsx";
 import { UpdateSettings } from "./Updates.jsx";
 import RecycleBin from "./RecycleBin.jsx";
 import ImportFolderPicker from "./ImportFolderPicker.jsx";
@@ -305,6 +306,7 @@ function ComputerControlCard({ settings, onSaveSettings }) {
       <Row label="紧急停止" hint="电脑操控进行时，对话输入框上方会出现「紧急停止 (Esc)」按钮，点击后立即中止正在执行的电脑操作并停止本轮回复。" />
     </Card>
     <SandboxCard />
+    <IsolationSettings />
   </div>;
 }
 

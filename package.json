@@ -12,6 +12,7 @@
     "test:dialogs": "node dev/nested-dialogs-test.js",
     "test:activity": "node dev/activity-test.js",
     "test:e2e": "node dev/e2e-test.js",
+    "test:isolation": "node dev/isolation-test.mjs",
     "test:connectors": "node dev/google-connectors-test.mjs",
     "test:preview": "node dev/preview-test.mjs",
     "test:updates": "node dev/update-test.mjs",

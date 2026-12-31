@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import path from "node:path";
+import { getIsolationSettings, spawnIsolated } from "./windows-sandbox.js";
 import { commandEnv, initEnvironment } from "./runtime-env.js";
 
 // Send the script over stdin so quotes, newlines and Unicode never depend on
@@ -59,7 +60,25 @@ export function cleanPowerShellError(text) {
 }
 
 
+async function launchIsolatedIfNeeded(command, cwd, shell, env, options) {
+  const isolation = options.isolation;
+  if (!isolation) return null;
+  if (isolation.fallbackApproved) return null;
+  const input = shell.kind === "powershell" ? buildPowerShellScript(command) : "";
+  const child = await spawnIsolated({
+    command, cwd, shell, env, input,
+    options: { ...options, powershellArgs: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_BOOTSTRAP] }
+  });
+  return child;
+}
+
 function killTree(child, platform) {
+  if (child?.blubboIsolated) {
+    try { child.stdin.end(); } catch {}
+    const timer = setTimeout(() => { try { child.kill(); } catch {} }, 3000);
+    timer.unref?.();
+    return;
+  }
   if (!child || !child.pid) return;
   if (platform === "win32" && process.platform === "win32") {
     try {
@@ -72,16 +91,26 @@ function killTree(child, platform) {
   try { child.kill(); } catch {}
 }
 
+function effectiveOptions(options) {
+  if (options.isolation !== undefined) return options;
+  if (getIsolationSettings().mode === "off") return options;
+  return { ...options, isolation: { root: "", network: false } };
+}
+
 export async function runShell(command, cwd, signal, options = {}) {
+  options = effectiveOptions(options);
   const info = options.environment || await initEnvironment();
   const shell = info.shell;
   const platform = info.platform || process.platform;
-  return new Promise((resolve) => {
+  return new Promise(async (resolve) => {
     let child;
     let input = null;
     try {
       const env = commandEnv(platform);
-      if (shell.kind === "powershell") {
+const isolatedChild = options.isolation ? await launchIsolatedIfNeeded(command, cwd, shell, env, options) : null;
+if (isolatedChild) {
+  child = isolatedChild;
+} else if (shell.kind === "powershell") {
         input = buildPowerShellScript(command);
         child = spawn(shell.path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_BOOTSTRAP], {
           cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"]
@@ -131,6 +160,7 @@ export async function runShell(command, cwd, signal, options = {}) {
       }
       if (exitCode == null) exitCode = -1;
       const result = { exitCode, stdout: stdout.slice(0, 20000), stderr: stderr.slice(0, 8000), cwd, shell: shell.name };
+      if (child.blubboIsolated) result.sandbox = { mode: child.blubboMode };
       if (exitCode !== 0) {
         result.success = false;
         if (!result.stderr) result.stderr = "命令退出，退出码 " + exitCode + "。" + (result.stdout ? "" : "命令没有输出错误信息。");
@@ -145,7 +175,7 @@ export async function runShell(command, cwd, signal, options = {}) {
     if (input !== null) {
       child.stdin.on("error", () => {});
       child.stdin.end(Buffer.from(input, "utf8"));
-    } else {
+    } else if (!child.blubboIsolated) {
       child.stdin?.end();
     }
   });
@@ -156,6 +186,7 @@ const backgroundJobs = new Map(); // jobId -> job state
 let jobSeq = 0;
 
 export async function startBackgroundShell(command, cwd, options = {}) {
+  options = effectiveOptions(options);
   const info = options.environment || await initEnvironment();
   const shell = info.shell;
   const platform = info.platform || process.platform;
@@ -163,7 +194,16 @@ export async function startBackgroundShell(command, cwd, options = {}) {
   const jobId = "cmd_" + (++jobSeq) + "_" + Math.random().toString(36).slice(2, 6);
 
   let child, input = null;
-  if (shell.kind === "powershell") {
+let isolatedChild = null;
+try {
+  isolatedChild = options.isolation ? await launchIsolatedIfNeeded(command, cwd, shell, env, { ...options, timeout: Math.max(10000, Math.min(3600000, options.timeout || 600000)) }) : null;
+} catch (err) {
+  if (options.isolation) return { error: err.message };
+  throw err;
+}
+if (isolatedChild) {
+  child = isolatedChild;
+} else if (shell.kind === "powershell") {
     input = buildPowerShellScript(command);
     child = spawn(shell.path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_BOOTSTRAP], {
       cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"]
@@ -222,7 +262,7 @@ export async function startBackgroundShell(command, cwd, options = {}) {
   if (input !== null) {
     child.stdin.on("error", () => {});
     child.stdin.end(Buffer.from(input, "utf8"));
-  } else {
+  } else if (!child.blubboIsolated) {
     child.stdin?.end();
   }
 
