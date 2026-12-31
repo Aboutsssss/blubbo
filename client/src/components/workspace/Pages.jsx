@@ -1,3 +1,4 @@
+import TraySettings from "../TraySettings.jsx";
 import React, { useEffect, useState } from "react";
 import { conversationMenu, requestDeleteConversation, onConversationDeleted } from "../ConversationActions.jsx";
 import { Plus, Search, RefreshCw, Play, Trash2 } from "lucide-react";
@@ -110,7 +111,7 @@ export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest
   const blank = () => ({
     title: "", type: "todo", notes: "", dueDate: "",
     botId: activeBotId || bots[0]?.id || "", prompt: "",
-    scheduleType: "none", minutes: 60, time: "09:00", runAt: "", enabled: true
+    scheduleType: "none", minutes: 60, time: "09:00", runAt: "", enabled: true, catchUp: true
   });
   const [form, setForm] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -137,6 +138,7 @@ export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest
         body.botId = form.botId;
         body.prompt = form.prompt;
         body.enabled = form.enabled !== false;
+        body.catchUp = form.catchUp !== false;
         body.schedule = form.scheduleType === "once" ? { type: "once", runAt: new Date(form.runAt).toISOString() }
           : form.scheduleType === "daily" ? { type: "daily", time: form.time }
           : form.scheduleType === "interval" ? { type: "interval", minutes: Number(form.minutes) }
@@ -154,11 +156,12 @@ export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest
   }
 
   const shown = r.data.filter((t) => filter === "all" || (filter === "done" ? t.completed : !t.completed));
-  const statusLabel = { running: "执行中", success: "执行成功", error: "执行失败" };
+  const statusLabel = { running: "执行中", success: "执行成功", error: "执行失败", skipped: "已跳过" };
   return <>
-    <Header title="自动化" description={"管理待办事项，或让智能体立即、单次、每天或按间隔执行提示词。定时任务仅在本地服务器运行时生效。时区：" + (status.data.timezone || "服务器本地时区")}>
+    <Header title="自动化" description={"管理待办事项，或让智能体立即、单次、每天或按间隔执行提示词。时区：" + (status.data.timezone || "服务器本地时区")}>
       <button className="btn btn-primary" onClick={() => setForm(blank())}><Plus size={15} />新建任务</button>
     </Header>
+    <TraySettings />
     <ErrorBox>{r.error || a.error}</ErrorBox>
     {form && <form className="card ws-form" onSubmit={submit}>
       <strong>{form.id ? "编辑任务" : "新建任务"}</strong>
@@ -174,6 +177,7 @@ export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest
           {form.scheduleType === "once" && <label className="form-field"><span>执行时间</span><input type="datetime-local" className="text-input" required value={form.runAt} onChange={(e) => set("runAt", e.target.value)} /></label>}
           {form.scheduleType === "daily" && <label className="form-field"><span>每日时间（服务器时区）</span><input type="time" className="text-input" required value={form.time} onChange={(e) => set("time", e.target.value)} /></label>}
           {form.scheduleType === "interval" && <label className="form-field"><span>间隔（分钟）</span><input type="number" min="1" max="525600" step="1" className="text-input" required value={form.minutes} onChange={(e) => set("minutes", e.target.value)} /></label>}
+          {form.scheduleType !== "none" && <label className="form-field"><span>错过执行时间时</span><select className="select-input" aria-label="错过执行时间时" value={form.catchUp === false ? "skip" : "run"} onChange={(e) => set("catchUp", e.target.value === "run")}><option value="run">重新启动后补执行一次</option><option value="skip">跳过错过的任务</option></select></label>}
           <label className="form-field full"><span>发送给智能体的提示词 *</span><textarea className="textarea-input" rows={3} required value={form.prompt} onChange={(e) => set("prompt", e.target.value)} /></label>
         </>}
       </div>
@@ -194,6 +198,7 @@ export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest
         {t.type === "todo" ? (t.dueDate ? "截止日期：" + t.dueDate : "创建于 " + fmt(t.createdAt)) :
           <>{bots.find((b) => b.id === t.botId)?.name || "已删除的智能体"} · {scheduleText(t.schedule)}{t.schedule?.type !== "none" && <> · {t.enabled && t.nextRunAt && !t.completed ? "下次执行 " + fmt(t.nextRunAt) : (t.enabled ? "无后续计划" : "已暂停或结束")}</>}</>}
       </div>
+      {t.lastTrigger === "catchup" && t.lastMissedAt && <div className="ws-muted ws-mt">已补执行原定于 {fmt(t.lastMissedAt)} 的任务</div>}
       {t.lastResult && <details className="ws-mt"><summary>查看上次执行结果</summary><div className="ws-pre ws-result-detail">{t.lastResult}</div></details>}
       {t.lastError && <div className="ws-error ws-mt">{t.lastError}</div>}
       <div className="ws-actions end ws-mt">

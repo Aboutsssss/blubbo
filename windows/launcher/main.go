@@ -34,19 +34,19 @@ const (
 )
 
 var (
-	exeDir     string
-	portable   bool
-	dataDir    string
-	logDir     string
-	stateDir   string
-	logFile    *os.File
-	logMu      sync.Mutex
-	procMu     sync.Mutex
-	nodeCmd    *exec.Cmd
-	nodeJob    windows.Handle
-	curPort    int
-	mutexH     windows.Handle
-	quitting   bool
+	exeDir   string
+	portable bool
+	dataDir  string
+	logDir   string
+	stateDir string
+	logFile  *os.File
+	logMu    sync.Mutex
+	procMu   sync.Mutex
+	nodeCmd  *exec.Cmd
+	nodeJob  windows.Handle
+	curPort  int
+	mutexH   windows.Handle
+	quitting bool
 )
 
 func logf(format string, a ...any) {
@@ -289,6 +289,7 @@ func startNode() error {
 		"PORT="+strconv.Itoa(port),
 		"HOST=127.0.0.1",
 		"BLUBBO_DATA_DIR="+dataDir,
+		"BLUBBO_LAUNCHER_EXE="+launcherExecutable(),
 		"BLUBBO_PORTABLE="+map[bool]string{true: "1", false: "0"}[portable],
 		"NODE_ENV=production",
 	)
@@ -318,8 +319,18 @@ func startNode() error {
 	curPort = port
 	logf("started node pid=%d port=%d data=%s", cmd.Process.Pid, port, dataDir)
 	go func(c *exec.Cmd) {
+		started := time.Now()
 		err := c.Wait()
 		logf("node pid=%d exited: %v", c.Process.Pid, err)
+		procMu.Lock()
+		unexpected := nodeCmd == c && !quitting
+		if unexpected {
+			nodeCmd = nil
+		}
+		procMu.Unlock()
+		if unexpected {
+			go recoverNode(started)
+		}
 	}(cmd)
 	b, _ := json.Marshal(state{Port: port, PID: os.Getpid()})
 	os.WriteFile(statePath(), b, 0o644)
@@ -354,7 +365,9 @@ func main() {
 		for i := 0; i < 120; i++ {
 			var st state
 			if b, err := os.ReadFile(statePath()); err == nil && json.Unmarshal(b, &st) == nil && st.Port > 0 && healthOK(st.Port) {
-				openBrowser(st.Port)
+				if !backgroundStart() {
+					openBrowser(st.Port)
+				}
 				return
 			}
 			time.Sleep(500 * time.Millisecond)
@@ -370,8 +383,19 @@ func main() {
 		stopNode()
 		return
 	}
-	openBrowser(curPort)
+	if !backgroundStart() {
+		openBrowser(curPort)
+	}
 	systray.Run(onReady, onExit)
+}
+
+func backgroundStart() bool {
+	for _, arg := range os.Args[1:] {
+		if arg == "--background" {
+			return true
+		}
+	}
+	return false
 }
 
 func onReady() {
@@ -382,6 +406,9 @@ func onReady() {
 	update := systray.AddMenuItem("有新版本可用", "打开 Blubbo 查看更新")
 	update.Hide()
 	trayUpdate = update
+	taskStatus := systray.AddMenuItem("定时任务：正在读取…", "Blubbo 在系统托盘运行时会继续执行定时任务")
+	taskStatus.Disable()
+	trayTasks = taskStatus
 	restart := systray.AddMenuItem("重启", "重新启动 Blubbo 服务")
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("退出", "退出 Blubbo")
@@ -395,9 +422,12 @@ func onReady() {
 				openBrowser(curPort)
 			case <-restart.ClickedCh:
 				logf("restart requested")
+				lifecycleMu.Lock()
 				stopNode()
 				time.Sleep(500 * time.Millisecond)
-				if err := startNode(); err != nil {
+				err := startNode()
+				lifecycleMu.Unlock()
+				if err != nil {
 					messageBox(err.Error(), "Blubbo", 0x10)
 					continue
 				}
@@ -411,7 +441,9 @@ func onReady() {
 }
 
 func onExit() {
+	procMu.Lock()
 	quitting = true
+	procMu.Unlock()
 	stopNode()
 	os.Remove(statePath())
 	logf("launcher exit")
@@ -421,8 +453,9 @@ func onExit() {
 }
 
 type pollResp struct {
-	Cursor int `json:"cursor"`
-	Items  []struct {
+	Cursor   int `json:"cursor"`
+	LatestID int `json:"latestId"`
+	Items    []struct {
 		ID    int    `json:"id"`
 		Title string `json:"title"`
 		Body  string `json:"body"`
@@ -448,12 +481,12 @@ var trayUpdate *systray.MenuItem
 func pollNotifications() {
 	cursor := 0
 	client := http.Client{Timeout: 3 * time.Second}
-	for !quitting {
+	for !isQuitting() {
 		time.Sleep(4 * time.Second)
-		if quitting || curPort <= 0 {
+		if isQuitting() || currentPort() <= 0 {
 			continue
 		}
-		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/notifications/poll?since=%d", curPort, cursor))
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/notifications/poll?since=%d", currentPort(), cursor))
 		if err != nil {
 			continue
 		}
@@ -466,6 +499,8 @@ func pollNotifications() {
 		if pr.Cursor > cursor {
 			cursor = pr.Cursor
 		}
+		cursor = pr.LatestID
+		updateTrayTasks(client)
 		for _, it := range pr.Items {
 			title := it.Title
 			if title == "" {

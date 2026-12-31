@@ -6,6 +6,7 @@ import { registerGoogleConnectors, removeGoogleConnectorCredentials } from "./go
 import { registerSandboxRoutes } from "./sandbox.js";
 import { registerProjectInstructionRoutes } from "./project-instructions.js";
 import { registerCommandTemplateRoutes } from "./command-templates.js";
+import { registerTrayRoutes } from "./tray.js";
 import { registerIsolationRoutes } from "./windows-sandbox.js";
 import { registerArchiveRoutes, permanentlyDeleteConversations } from "./archive.js";
 import { registerWebSearchSettingsRoutes } from "./web-search-settings.js";
@@ -708,6 +709,7 @@ registerPluginMarketRoutes(app);
 registerSandboxRoutes(app);
 registerProjectInstructionRoutes(app);
 registerCommandTemplateRoutes(app);
+registerTrayRoutes(app);
 registerIsolationRoutes(app);
 registerArchiveRoutes(app);
 registerWebSearchSettingsRoutes(app);

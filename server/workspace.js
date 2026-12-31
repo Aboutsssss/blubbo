@@ -3,6 +3,7 @@ import { getBots, getConversations, saveConversations, uid, readJson } from "./s
 import { addLog, addMemory, list, save, listMemories } from "./monitor.js";
 import { lockConversation, runChatTurn, unlockConversation } from "./chat-engine.js";
 import { normalizeHive, runHiveTurn } from "./hive.js";
+import { pushNotification } from "./notifications.js";
 
 const groupControllers = new Map();
 const runningTasks = new Set();
@@ -81,6 +82,8 @@ function normalizeTask(body, existing = null) {
     if (!task.prompt) throw fail("提示词不能为空");
     task.schedule = body.schedule ?? existing?.schedule ?? { type: "none" };
     const scheduleChanged = !existing || body.schedule !== undefined;
+    if (body.catchUp !== undefined) task.catchUp = Boolean(body.catchUp);
+    else if (!existing) task.catchUp = true;
     if (body.enabled !== undefined) task.enabled = Boolean(body.enabled);
     else if (!existing) task.enabled = true;
     if (scheduleChanged || (body.enabled === true && existing && !existing.enabled)) {
@@ -120,16 +123,19 @@ async function executeTask(id, trigger = "manual") {
     if (!bot) throw fail("任务指定的智能体已被删除");
     const conv = createConversation("任务：" + task.title, bot, { taskId: task.id });
     conversationId = conv.id;
-    updateTask(id, { lastStatus: "running", lastRunAt: started, lastConversationId: conv.id, lastError: null });
+    updateTask(id, { lastStatus: "running", lastRunAt: started, lastConversationId: conv.id, lastError: null, lastTrigger: trigger, lastMissedAt: trigger === "catchup" ? task.lastMissedAt || null : null });
     addLog({ type: "task", botId: bot.id, botName: bot.name, conversationId,
-      message: (trigger === "schedule" ? "定时执行任务：" : "手动执行任务：") + task.title });
+      message: (trigger === "catchup" ? "补执行定时任务：" : trigger === "schedule" ? "定时执行任务：" : "手动执行任务：") + task.title });
     const result = await runChatTurn({
       conversationId, userText: task.prompt,
       signal: AbortSignal.timeout(10 * 60 * 1000), sendEvent: () => {}
     });
-    return updateTask(id, { lastStatus: "success", lastResult: result.content, lastError: null });
+    const done = updateTask(id, { lastStatus: "success", lastResult: result.content, lastError: null });
+    if (trigger !== "manual") pushNotification({ title: trigger === "catchup" ? "定时任务已补执行" : "定时任务已完成", body: task.title, kind: "task", conversationId });
+    return done;
   } catch (err) {
     addLog({ type: "task", level: "error", conversationId, message: "任务失败：" + task.title + "：" + err.message });
+    if (trigger !== "manual") pushNotification({ title: "定时任务执行失败", body: task.title + "：" + err.message, kind: "task", conversationId });
     return updateTask(id, { lastStatus: "error", lastError: err.message });
   } finally {
     runningTasks.delete(id);
@@ -403,27 +409,78 @@ export function registerWorkspaceRoutes(app) {
   }));
 }
 
-export function startScheduler() {
-  for (const t of list("tasks")) {
-    if (t.lastStatus === "running") updateTask(t.id, { lastStatus: "error", lastError: "上次执行因服务器重启而中断" });
+function followingRun(task, now) {
+  if (task.schedule?.type === "once") return null;
+  if (task.schedule?.type === "interval") {
+    nextRun(task.schedule, now);
+    const step = Number(task.schedule.minutes) * 60000;
+    const previous = new Date(task.nextRunAt).getTime();
+    if (Number.isFinite(previous)) {
+      const count = Math.max(1, Math.floor((now.getTime() - previous) / step) + 1);
+      return new Date(previous + count * step).toISOString();
+    }
   }
+  return nextRun(task.schedule, now);
+}
+
+export function startScheduler({ recover = true } = {}) {
+  if (recover) {
+    for (const t of list("tasks")) {
+      if (t.lastStatus !== "running") continue;
+      const scheduled = t.lastTrigger === "schedule" || (t.lastTrigger === "catchup" && !t.recoveredInterruption);
+      if (scheduled && t.catchUp !== false && !t.completed && (t.enabled || (t.schedule?.type === "once" && !t.nextRunAt))) {
+        updateTask(t.id, {
+          lastStatus: "error", lastError: "上次执行因服务器重启而中断，将补执行一次",
+          recoveredInterruption: true, pendingRecovery: true, enabled: true,
+          recoveryAt: new Date().toISOString()
+        });
+      } else {
+        updateTask(t.id, { lastStatus: "error", lastError: "上次执行因服务器重启而中断" });
+      }
+    }
+  }
+  let first = true;
   const tick = () => {
-    try {
-      const now = new Date();
-      for (const task of list("tasks")) {
-        if (task.type !== "prompt" || !task.enabled || task.completed || !task.nextRunAt) continue;
-        if (new Date(task.nextRunAt) > now || runningTasks.has(task.id)) continue;
-        const next = task.schedule?.type === "once" ? null : nextRun(task.schedule, now);
+    const now = new Date();
+    let tasks;
+    try { tasks = list("tasks"); }
+    catch (err) { console.error("Scheduler error:", err); return; }
+    for (const task of tasks) {
+      try {
+        if (task.type !== "prompt" || !task.enabled || task.completed || runningTasks.has(task.id)) continue;
+        if (task.pendingRecovery) {
+          updateTask(task.id, {
+            pendingRecovery: false, lastMissedAt: task.lastRunAt,
+            ...(task.schedule?.type === "once" ? { enabled: false, nextRunAt: null } : {})
+          });
+          executeTask(task.id, "catchup").catch((err) => console.error(err));
+          continue;
+        }
+        if (!task.nextRunAt || new Date(task.nextRunAt) > now) continue;
+        const missed = first || now.getTime() - new Date(task.nextRunAt).getTime() > 60000;
+        const next = followingRun(task, now);
+        const skip = missed && task.catchUp === false;
         updateTask(task.id, {
           nextRunAt: next,
-          enabled: task.schedule?.type === "once" ? false : task.enabled
+          enabled: task.schedule?.type === "once" ? false : task.enabled,
+          recoveredInterruption: false,
+          ...(missed ? { lastMissedAt: task.nextRunAt } : {}),
+          ...(skip ? { lastStatus: "skipped" } : {})
         });
-        executeTask(task.id, "schedule").catch((err) => console.error(err));
+        if (skip) {
+          addLog({ type: "task", message: "已跳过错过的定时任务：" + task.title });
+          continue;
+        }
+        executeTask(task.id, missed ? "catchup" : "schedule").catch((err) => console.error(err));
+      } catch (err) {
+        console.error("Scheduler error:", err);
+        updateTask(task.id, { enabled: false, lastStatus: "error", lastError: "定时设置无效：" + err.message });
       }
-    } catch (err) {
-      console.error("Scheduler error:", err);
     }
+    first = false;
   };
+  const initial = setTimeout(tick, 0);
+  initial.unref();
   const timer = setInterval(tick, 1000);
   timer.unref();
   return timer;

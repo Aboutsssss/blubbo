@@ -115,6 +115,10 @@ Section "Uninstall"
   Delete "$DESKTOP\Blubbo.lnk"
 
   DeleteRegKey HKCU "${UNINSTKEY}"
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Blubbo"
+  ${If} $0 == '"$INSTDIR\Blubbo.exe" --background'
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Blubbo"
+  ${EndIf}
   DeleteRegKey HKCU "Software\Blubbo"
 
   ${IfNot} ${Silent}
