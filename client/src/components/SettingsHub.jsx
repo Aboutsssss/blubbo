@@ -1,3 +1,4 @@
+import { UpdateSettings } from "./Updates.jsx";
 import RecycleBin from "./RecycleBin.jsx";
 import ImportFolderPicker from "./ImportFolderPicker.jsx";
 
@@ -273,10 +274,10 @@ function HelpCard() {
 }
 
 function AboutCard() {
-  return <Card title="关于">
+  return <><Card title="关于">
     <Row label="Blubbo"><span>本地多模型智能体</span></Row>
     <Row label="数据位置"><span>本机 data/ 目录</span></Row>
-  </Card>;
+  </Card><UpdateSettings /></>;
 }
 
 function ComputerControlCard({ settings, onSaveSettings }) {

@@ -49,6 +49,10 @@ export function isTurnRunning(convId) {
   return Boolean(activeTurns.get(convId)?.running);
 }
 
+export function hasActiveTurns() {
+  return [...activeTurns.values()].some((t) => t.running || t.queue?.length);
+}
+
 export function stopTurn(convId) {
   const turn = activeTurns.get(convId);
   if (!turn) return false;

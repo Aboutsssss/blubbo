@@ -1,0 +1,20 @@
+.update-banner { position:fixed; z-index:1200; top:64px; right:18px; width:350px; max-width:calc(100vw - 36px); box-sizing:border-box; padding:16px; border:1px solid var(--border-strong,var(--border)); border-radius:14px; background:var(--bg-elevated,var(--bg)); color:var(--text); box-shadow:0 10px 35px rgba(0,0,0,.22); }
+.update-banner > strong { display:block; padding-right:26px; font-size:14px; }
+.update-muted { margin:6px 0; color:var(--text-muted); font-size:12px; line-height:1.6; }
+.update-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.update-actions .btn,.update-settings .btn { display:inline-flex; align-items:center; gap:6px; text-decoration:none; }
+.update-banner .update-close { position:absolute; top:10px; right:10px; width:28px; height:28px; border:0; border-radius:7px; display:grid; place-items:center; background:transparent; color:var(--text); cursor:pointer; }
+.update-close:hover { background:color-mix(in srgb,var(--text) 10%,transparent); }
+.update-banner details,.update-settings details { font-size:12px; margin:8px 0; }
+.update-banner summary,.update-settings summary { cursor:pointer; }
+.update-notes { white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto; margin-top:7px; line-height:1.6; }
+.update-progress { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:12px; }
+.update-progress progress { flex:1; min-width:0; accent-color:var(--accent); }
+.update-error { color:var(--danger,#d65a5a); font-size:12px; margin:8px 0 0; overflow-wrap:anywhere; }
+.update-settings { margin-top:16px; }
+.update-settings-body { display:flex; flex-direction:column; gap:10px; }
+.update-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.update-link { border:0; background:none; color:inherit; text-decoration:underline; cursor:pointer; padding:0 4px; }
+.update-banner :focus-visible,.update-settings :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+html[data-skin="forest-campfire"][data-theme="dark"] .update-banner { background:#102d2b; border-color:rgba(255,235,199,.3); color:#fff4dc; }
+html[data-skin="forest-campfire"][data-theme="light"] .update-banner { background:#fff8e8; border-color:rgba(91,66,32,.3); color:#30291e; }

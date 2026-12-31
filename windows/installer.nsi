@@ -3,6 +3,8 @@ Unicode true
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 
+Var AutoUpdate
+
 !define APPNAME "Blubbo"
 !ifndef VERSION
 !define VERSION "1.0.4"
@@ -36,6 +38,12 @@ ShowInstDetails nevershow
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Function .onInit
+  StrCpy $AutoUpdate "0"
+  ${GetParameters} $R0
+  ${If} $R0 == "/S /BLUBBOUPDATE"
+  ${OrIf} $R0 == "/BLUBBOUPDATE"
+    StrCpy $AutoUpdate "1"
+  ${EndIf}
   ; Close a running Blubbo so files can be replaced during upgrades.
   nsExec::ExecToLog 'taskkill /F /T /IM Blubbo.exe'
   Sleep 800
@@ -77,6 +85,13 @@ Section "Blubbo" SecMain
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" "$0"
 SectionEnd
+
+Function .onInstSuccess
+  ${If} $AutoUpdate == "1"
+    SetOutPath "$INSTDIR"
+    Exec '"$INSTDIR\Blubbo.exe"'
+  ${EndIf}
+FunctionEnd
 
 Function un.onInit
   nsExec::ExecToLog 'taskkill /F /T /IM Blubbo.exe'

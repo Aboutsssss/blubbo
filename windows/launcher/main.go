@@ -289,6 +289,7 @@ func startNode() error {
 		"PORT="+strconv.Itoa(port),
 		"HOST=127.0.0.1",
 		"BLUBBO_DATA_DIR="+dataDir,
+		"BLUBBO_PORTABLE="+map[bool]string{true: "1", false: "0"}[portable],
 		"NODE_ENV=production",
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
@@ -378,6 +379,9 @@ func onReady() {
 	systray.SetTitle("Blubbo")
 	systray.SetTooltip("Blubbo")
 	open := systray.AddMenuItem("打开 Blubbo", "在浏览器中打开 Blubbo")
+	update := systray.AddMenuItem("有新版本可用", "打开 Blubbo 查看更新")
+	update.Hide()
+	trayUpdate = update
 	restart := systray.AddMenuItem("重启", "重新启动 Blubbo 服务")
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("退出", "退出 Blubbo")
@@ -385,6 +389,8 @@ func onReady() {
 	go func() {
 		for {
 			select {
+			case <-update.ClickedCh:
+				openBrowser(curPort)
 			case <-open.ClickedCh:
 				openBrowser(curPort)
 			case <-restart.ClickedCh:
@@ -437,6 +443,8 @@ func showBalloon(title, body string) {
 	_ = cmd.Start()
 }
 
+var trayUpdate *systray.MenuItem
+
 func pollNotifications() {
 	cursor := 0
 	client := http.Client{Timeout: 3 * time.Second}
@@ -462,6 +470,10 @@ func pollNotifications() {
 			title := it.Title
 			if title == "" {
 				title = "Blubbo"
+			}
+			if it.Kind == "update" && trayUpdate != nil {
+				trayUpdate.SetTitle(title)
+				trayUpdate.Show()
 			}
 			showBalloon(title, it.Body)
 		}
