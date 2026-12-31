@@ -1,3 +1,4 @@
+import FloatingLayer from "./FloatingLayer.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, Film, Image as ImageIcon, Search, SlidersHorizontal, X, Clock, Volume2 } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
@@ -51,6 +52,7 @@ function Library({ botId, refreshKey }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("newest");
   const [sortOpen, setSortOpen] = useState(false);
+  const sortAnchor = useRef(null);
   const [preview, setPreview] = useState(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -102,13 +104,13 @@ function Library({ botId, refreshKey }) {
           <button type="button" key={id} className={filter === id ? "active" : ""} onClick={() => setFilter(id)}>{label}</button>
         ))}
       </div>
-      <div className="bsp-sort">
+      <div className="bsp-sort" ref={sortAnchor}>
         <button type="button" className="icon-btn" aria-label="排序" title="排序" aria-expanded={sortOpen} onClick={() => setSortOpen((v) => !v)}><SlidersHorizontal size={15} /></button>
-        {sortOpen && <div className="bsp-sort-menu">
+        {sortOpen && <FloatingLayer anchorRef={sortAnchor} open={sortOpen} placement="bottom-end" className="bsp-sort-menu">
           {[["newest", "最新优先"], ["oldest", "最早优先"], ["name", "按名称"]].map(([id, label]) => (
             <button type="button" key={id} className={sort === id ? "active" : ""} onClick={() => { setSort(id); setSortOpen(false); }}>{label}</button>
           ))}
-        </div>}
+        </FloatingLayer>}
       </div>
     </div>
     {error && <div className="bsp-error" role="alert">{error}</div>}
@@ -295,7 +297,7 @@ export default function BotSidePanel({
             <div className="bsp-row">
               <span>默认项目</span>
               <ProjectPicker projects={projects} currentProjectId={bot.defaultProjectId || null} bots={bots}
-                onSelect={(id) => save({ defaultProjectId: id || "" })} onProjectsChanged={onProjectsChanged} />
+                onSelect={(id) => save({ defaultProjectId: id || "" })} onProjectsChanged={onProjectsChanged} placement="bottom-end" />
             </div>
             <div className="bsp-hint">用这个 Bot 新建的对话会默认放进该项目文件夹。</div>
           </div>

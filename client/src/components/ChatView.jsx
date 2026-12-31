@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, File } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
+import FloatingLayer from "./FloatingLayer.jsx";
 import { useSlashMenu, SlashChips, renderSlashMessage } from "./SlashMenu.jsx";
 import { SkinCommandMenu, parseSkinCommand } from "./SkinCommandMenu.jsx";
 import { marked } from "marked";
@@ -154,6 +155,9 @@ export default function ChatView({
   const [docs, setDocs] = useState([]);
   const [mode, setMode] = useState("chat");
   const [plusMenu, setPlusMenu] = useState(false);
+  const plusAnchor = useRef(null);
+  const permAnchor = useRef(null);
+  const modelAnchor = useRef(null);
   const [permMenu, setPermMenu] = useState(false);
   const [modelMenu, setModelMenu] = useState(false);
   const [modelTab, setModelTab] = useState("default");
@@ -172,7 +176,7 @@ export default function ChatView({
   useEffect(() => {
     if (!plusMenu && !permMenu && !modelMenu) return;
     const close = (e) => {
-      if (composerRef.current && !composerRef.current.contains(e.target)) {
+      if (composerRef.current && !composerRef.current.contains(e.target) && !e.target.closest?.(".floating-layer")) {
         setPlusMenu(false); setPermMenu(false); setModelMenu(false);
       }
     };
@@ -493,30 +497,30 @@ export default function ChatView({
               style={{ display: "none" }}
               onChange={(e) => { readFilesAsImages(e.target.files); e.target.value = ""; }}
             />
-            <div className="composer-pop-wrap">
+            <div className="composer-pop-wrap" ref={plusAnchor}>
               <button type="button" className="icon-btn composer-add" title="添加" aria-label="添加" onClick={() => { setPermMenu(false); setModelMenu(false); setPlusMenu((v) => !v); }}>
                 <Plus size={20} />
               </button>
               {plusMenu && (
-                <div className="composer-popover plus-menu">
+                <FloatingLayer anchorRef={plusAnchor} open={plusMenu} placement="top-start" className="composer-popover plus-menu">
                   <button type="button" onClick={() => { setPlusMenu(false); fileInputRef.current?.click(); }}><File size={14} />添加文件</button>
                   <button type="button" onClick={() => { setPlusMenu(false); openFolderPicker(); }}><Folder size={14} />添加文件夹</button>
-                </div>
+                </FloatingLayer>
               )}
             </div>
             <button type="button" className="icon-btn" title="附加文件" aria-label="附加文件" onClick={() => fileInputRef.current?.click()}><Paperclip size={17} /></button>
             <ProjectPicker projects={projects} currentProjectId={currentProjectId} bots={bots} disabled={streaming}
               onSelect={onSelectProject} onProjectsChanged={onProjectsChanged} />
-            <div className="composer-pop-wrap">
+            <div className="composer-pop-wrap" ref={permAnchor}>
               <button type="button" className={"composer-pill permission-pill " + (permission === "full" ? "full" : "")} aria-label="权限模式" onClick={() => { setPlusMenu(false); setModelMenu(false); setPermMenu((v) => !v); }}>
                 <Shield size={14} /><span>{permissionLabel(permission)}</span><ChevronDown size={13} />
               </button>
               {permMenu && (
-                <div className="composer-popover perm-menu">
+                <FloatingLayer anchorRef={permAnchor} open={permMenu} placement="top-start" className="composer-popover perm-menu">
                   <button type="button" onClick={() => choosePermission("ask")}><strong>每次询问</strong><small>执行命令、修改 Workspace 外文件或访问网络前，始终询问</small>{permission === "ask" && <Check size={15} className="perm-check" />}</button>
                   <button type="button" onClick={() => choosePermission("auto")}><strong>自动审批</strong><small>仅在检测到潜在风险时询问</small>{permission === "auto" && <Check size={15} className="perm-check" />}</button>
                   <button type="button" className="danger-choice" onClick={() => choosePermission("full")}><strong>完全访问</strong><small>不再询问，可自由访问你的文件、终端和网络</small>{permission === "full" && <Check size={15} className="perm-check" />}</button>
-                </div>
+                </FloatingLayer>
               )}
             </div>
             <textarea ref={textareaRef} className="composer-textarea" aria-label="发送消息" placeholder="输入消息，/ 使用技能、插件或 MCP…"
@@ -524,12 +528,12 @@ export default function ChatView({
               onSelect={slash.sync} onClick={slash.sync}
               onKeyDown={handleKeyDown} onPaste={handlePaste} rows={1} />
             <div className="composer-spacer" />
-            <div className="composer-pop-wrap">
+            <div className="composer-pop-wrap" ref={modelAnchor}>
               <button type="button" className="composer-pill" aria-label="选择模型" onClick={() => { setPlusMenu(false); setPermMenu(false); setModelMenu((v) => !v); }}>
                 <Zap size={14} /><span>{currentModel?.displayName || "选择模型"}</span><span className="effort-label">{effortLabel(effort)}</span><ChevronDown size={13} />
               </button>
               {modelMenu && (
-                <div className="composer-popover model-popover">
+                <FloatingLayer anchorRef={modelAnchor} open={modelMenu} placement="top-end" className="composer-popover model-popover">
                   <div className="seg">
                     <button type="button" className={modelTab === "default" ? "active" : ""} onClick={() => setModelTab("default")}>默认</button>
                     <button type="button" className={modelTab === "custom" ? "active" : ""} onClick={() => setModelTab("custom")}>自定义</button>
@@ -548,7 +552,7 @@ export default function ChatView({
                     ))}
                   </div>
                   <button type="button" className="model-manage" onClick={() => { setModelMenu(false); onOpenSettings?.("models"); }}><Settings size={14} />模型管理</button>
-                </div>
+                </FloatingLayer>
               )}
             </div>
             <button type="button" className={"icon-btn " + (listening ? "listening" : "")}

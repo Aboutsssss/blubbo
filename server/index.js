@@ -1,5 +1,7 @@
 import { readJson, writeJson } from "./store.js";
 import { registerPluginMarketRoutes } from "./plugin-market.js";
+import { registerSandboxRoutes } from "./sandbox.js";
+import { registerArchiveRoutes, permanentlyDeleteConversations } from "./archive.js";
 import { registerWebSearchSettingsRoutes } from "./web-search-settings.js";
 import express from "express";
 import { applyAvatarChange, avatarChangeError, removeAvatar, registerAvatarRoutes } from "./avatars.js";
@@ -33,7 +35,7 @@ import {
   upgradeWebSearchPlugin,
   setPrimaryBotId
 } from "./store.js";
-import { deleteSkill, getSkill, importSkillMarkdown, listSkills, saveSkill } from "./skills.js";
+import { deleteSkill, getSkill, importSkillMarkdown, listSkills, saveSkill, SKILLS_DIR } from "./skills.js";
 import { getProjects, registerProjectRoutes } from "./projects.js";
 import { listPlugins, loadPlugins } from "./plugins.js";
 import {
@@ -369,7 +371,7 @@ app.delete("/api/folders/:id", (req, res) => {
 app.get("/api/conversations", (req, res) => {
   const q = String(req.query.q || "").trim().toLowerCase();
   const botId = req.query.botId ? String(req.query.botId) : null;
-  let list = getConversations().filter((c) => !c.isGroup);
+  let list = getConversations().filter((c) => !c.isGroup && !c.archivedAt);
   if (botId) list = list.filter((c) => c.botId === botId);
   if (q) {
     list = list.filter((c) => {
@@ -444,9 +446,8 @@ app.put("/api/conversations/:id", (req, res) => {
 
 app.delete("/api/conversations/:id", (req, res) => {
   const convs = getConversations();
-  const next = convs.filter((c) => c.id !== req.params.id);
-  if (next.length === convs.length) return res.status(404).json({ error: "对话不存在" });
-  saveConversations(next);
+  if (!convs.some((c) => c.id === req.params.id)) return res.status(404).json({ error: "对话不存在" });
+  permanentlyDeleteConversations([req.params.id]);
   if (fs.existsSync(path.join(DATA_DIR, "tasks.json"))) {
     const tasks = readJson("tasks.json", []);
     if (tasks.some((t) => t.lastConversationId === req.params.id)) {
@@ -501,7 +502,21 @@ app.get("/api/skills", (_req, res) => res.json(listSkills()));
 app.get("/api/skills/:id", (req, res) => {
   const sk = getSkill(req.params.id);
   if (!sk) return res.status(404).json({ error: "技能不存在" });
-  res.json(sk);
+  const dir = path.join(SKILLS_DIR, sk.id);
+  let files = [];
+  try {
+    const walk = (current, rel) => {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        const nextRel = rel ? rel + "/" + entry.name : entry.name;
+        if (entry.isDirectory()) walk(path.join(current, entry.name), nextRel);
+        else if (nextRel !== "SKILL.md") files.push(nextRel);
+      }
+    };
+    walk(dir, "");
+  } catch {}
+  let raw = "";
+  try { raw = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"); } catch {}
+  res.json({ ...sk, files, raw });
 });
 
 app.post("/api/skills", (req, res) => {
@@ -654,6 +669,8 @@ registerPetLibraryRoutes(app);
 registerAppearanceRoutes(app);
 registerAgentRoutes(app);
 registerPluginMarketRoutes(app);
+registerSandboxRoutes(app);
+registerArchiveRoutes(app);
 registerWebSearchSettingsRoutes(app);
 registerProjectRoutes(app);
 registerAvatarRoutes(app);

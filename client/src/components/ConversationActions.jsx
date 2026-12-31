@@ -1,10 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Trash2 } from "lucide-react";
+import { Trash2, Archive } from "lucide-react";
 
 let handler = null;
 
 export const DELETED_EVENT = "blubbo-conversation-deleted";
+export const ARCHIVED_EVENT = "blubbo-conversation-archived";
+
+export async function archiveConversation(conv) {
+  const res = await fetch("/api/conversations/" + encodeURIComponent(conv.id) + "/archive", { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "归档失败");
+  window.dispatchEvent(new CustomEvent(ARCHIVED_EVENT, { detail: { id: conv.id, isGroup: Boolean(conv.isGroup) } }));
+  return data;
+}
 
 export function conversationMenu(conv) {
   if (!conv?.id) return undefined;
@@ -100,12 +109,17 @@ export default function ConversationActions({ onDelete, onError }) {
   }, [menu]);
 
   if (!menu) return null;
-  const width = 160, height = 48;
+  const width = 160, height = 88;
   const left = Math.max(8, Math.min(menu.x, window.innerWidth - width - 8));
   const top = Math.max(8, Math.min(menu.y, window.innerHeight - height - 8));
   return createPortal(
     <div ref={ref} className="bot-context-menu conversation-context-menu" role="menu" aria-label="对话操作"
       style={{ left, top }} onContextMenu={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}>
+      <button type="button" role="menuitem" onClick={() => {
+        const conv = menu.conv;
+        setMenu(null);
+        archiveConversation(conv).catch((err) => latest.current.onError?.("归档失败：" + (err.message || String(err))));
+      }}><Archive size={14} />归档</button>
       <button type="button" role="menuitem" className="danger" onClick={() => {
         const conv = menu.conv;
         setMenu(null);

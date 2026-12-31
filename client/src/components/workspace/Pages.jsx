@@ -7,11 +7,12 @@ export function SearchPage({ bots, onOpenConversation }) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [botId, setBotId] = useState("");
+  const [includeArchived, setIncludeArchived] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 180);
     return () => clearTimeout(t);
   }, [query]);
-  const resource = useResource("/search?q=" + encodeURIComponent(debounced) + "&botId=" + encodeURIComponent(botId));
+  const resource = useResource("/search?q=" + encodeURIComponent(debounced) + "&botId=" + encodeURIComponent(botId) + (includeArchived ? "&archived=1" : ""));
   const reloadSearch = resource.reload;
   const setSearchData = resource.setData;
   useEffect(() => onConversationDeleted(({ id }) => {
@@ -23,6 +24,7 @@ export function SearchPage({ bots, onOpenConversation }) {
     <div className="ws-toolbar">
       <div className="ws-search"><Search size={16} /><input autoFocus className="text-input" aria-label="搜索全部对话" placeholder="输入关键词…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
       <BotSelect bots={bots} value={botId} onChange={setBotId} all />
+      <label className="ws-muted" style={{display:"flex",alignItems:"center",gap:6}}><input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />包含已归档</label>
     </div>
     <ErrorBox>{resource.error}</ErrorBox>
     <div className="ws-muted">共 {resource.data.length} 个结果</div>

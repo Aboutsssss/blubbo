@@ -397,7 +397,7 @@ async function executeChatTurn({
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map(async (m) => {
       if (group && m.role === "assistant" && m.botId !== bot.id) {
-        return { role: "user", content: "[" + (m.botName || "其他智能体") + "] " + m.content };
+        return { role: "user", content: "[" + (m.botName || "其他智能体") + " 的发言] " + m.content };
       }
 
       let content = m.content || "";
@@ -415,13 +415,24 @@ async function executeChatTurn({
         content += "\n[此消息包含 " + m.images.length + " 张图片，当前模型无法查看]";
         imgs = undefined;
       }
-      return { role: m.role, content, images: imgs };
+      const item = { role: m.role, content, images: imgs };
+      if (m.role === "assistant" && typeof m.reasoningContent === "string") item.reasoningContent = m.reasoningContent;
+      return item;
     }));
+
+  if (group) {
+    const lastUser = [...conv.messages].reverse().find((m) => m.role === "user");
+    workingMessages.push({
+      role: "user",
+      content: "轮到你（" + bot.name + "）发言了。请直接回应上面最新的用户消息" + (lastUser ? "：「" + String(lastUser.content || "").slice(0, 500) + "」" : "") + "。以你自己的身份回答，可以参考其他智能体的发言，但不要复述或扮演其他智能体，也不要把其他智能体的发言当成用户的问题。需要完成工作时，请使用你可用的工具实际执行。"
+    });
+  }
 
   const maxSteps = conv.isPetBuilder ? 20 : Math.min(Math.max(Number(bot.maxSteps) || 8, 1), 20);
   const allToolRecords = [];
   let finalText = "";
 
+  let lastReasoning = "";
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
     let stepText = "";
@@ -454,6 +465,7 @@ async function executeChatTurn({
       });
       throw err;
     }
+    if (typeof result.reasoningContent === "string") lastReasoning = result.reasoningContent;
     const requestedUsage = recordUsage(usage, false);
     addLog({
       type: "request", level: "info", modelId: model.id, modelName: model.displayName,
@@ -486,6 +498,7 @@ async function executeChatTurn({
     workingMessages.push({
       role: "assistant",
       content: stepText || "",
+      reasoningContent: typeof result.reasoningContent === "string" ? result.reasoningContent : "",
       rawToolCalls: toolCalls.map((tc) => ({
         id: tc.id,
         type: "function",
@@ -576,6 +589,7 @@ async function executeChatTurn({
     modelName: model.displayName,
     media: generatedMedia,
     visionNote,
+    ...(lastReasoning ? { reasoningContent: lastReasoning } : {}),
     createdAt: new Date().toISOString()
   };
 

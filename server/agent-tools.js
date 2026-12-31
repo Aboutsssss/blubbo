@@ -1,3 +1,4 @@
+import { checkFileAccess, checkCommand, logSandboxBlock } from "./sandbox.js";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -171,6 +172,12 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
   }, async (args) => {
     const command = String(args?.command || "").trim();
     if (!command) return { error: "命令为空" };
+    const sandbox = checkCommand(command, conv);
+    if (!sandbox.ok) return { denied: true, error: sandbox.error };
+    if (sandbox.network) {
+      const netOk = await gate({ kind: "network", summary: "命令访问网络：" + command, risky: true, mode: "ask", conversationId: conv.id, sendEvent, signal, bot });
+      if (!netOk) return { denied: true, error: "用户拒绝该命令访问网络" };
+    }
     const ok = await gate({
       kind: "command",
       summary: "执行命令：" + command,
@@ -189,6 +196,8 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
     parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] }
   }, async (args) => {
     const target = resolveTarget(workspace, args?.path);
+    const guard = checkFileAccess(target, conv, "读取");
+    if (!guard.ok) { logSandboxBlock(conv, guard.error); return { denied: true, error: guard.error, canAllow: Boolean(guard.outside), path: guard.path }; }
     const insideWs = inside(workspace, target);
     const ok = await gate({
       kind: insideWs ? "read-inside" : "read-outside",
@@ -211,6 +220,8 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
     parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] }
   }, async (args) => {
     const target = resolveTarget(workspace, args?.path);
+    const guard = checkFileAccess(target, conv, "写入");
+    if (!guard.ok) { logSandboxBlock(conv, guard.error); return { denied: true, error: guard.error, canAllow: Boolean(guard.outside), path: guard.path }; }
     const insideWs = inside(workspace, target);
     const ok = await gate({
       kind: insideWs ? "write-inside" : "write-outside",
@@ -232,6 +243,8 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
     parameters: { type: "object", properties: { path: { type: "string" } } }
   }, async (args) => {
     const target = resolveTarget(workspace, args?.path || ".");
+    const guard = checkFileAccess(target, conv, "列出");
+    if (!guard.ok) { logSandboxBlock(conv, guard.error); return { denied: true, error: guard.error, canAllow: Boolean(guard.outside), path: guard.path }; }
     const insideWs = inside(workspace, target);
     const ok = await gate({
       kind: insideWs ? "list-inside" : "list-outside",

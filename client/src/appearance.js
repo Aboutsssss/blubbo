@@ -132,9 +132,9 @@ export function applyAppearance(appearance, skins, { preview } = {}) {
 export async function loadAppearance() {
   const res = await fetch("/api/appearance");
   const data = await res.json();
-  state = { ...state, backgrounds: data.backgrounds || [], accents: data.accents || [] };
+  state = { ...state, backgrounds: data.backgrounds || [], customBackgrounds: data.customBackgrounds || [], accents: data.accents || [] };
   applyAppearance(data.appearance, data.skins || []);
-  state = { ...state, backgrounds: data.backgrounds || [], accents: data.accents || [] };
+  state = { ...state, backgrounds: data.backgrounds || [], customBackgrounds: data.customBackgrounds || [], accents: data.accents || [] };
   listeners.forEach((fn) => fn(state));
   return data;
 }
@@ -143,7 +143,7 @@ export async function updateAppearance(patch) {
   const res = await fetch("/api/appearance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "保存失败");
-  state = { ...state, backgrounds: data.backgrounds || state.backgrounds };
+  state = { ...state, backgrounds: data.backgrounds || state.backgrounds, customBackgrounds: data.customBackgrounds || state.customBackgrounds };
   applyAppearance(data.appearance, data.skins || state.skins);
   return data;
 }

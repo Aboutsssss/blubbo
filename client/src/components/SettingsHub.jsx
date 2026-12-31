@@ -1,3 +1,4 @@
+import RecycleBin from "./RecycleBin.jsx";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
@@ -30,6 +31,7 @@ const GROUPS = [
   ]},
   { title: "数据与监控", items: [
     ["backup", "数据导入导出"],
+    ["recycle", "回收站"],
     ["logs", "日志"],
     ["usage", "用量"],
     ["general", "通用"]
@@ -80,6 +82,7 @@ export default function SettingsHub(props) {
             {tab === "browser" && <BrowserSettingsCard bots={bots} onBotSaved={props.onBotSaved} />}
             {tab === "computer" && <ComputerControlCard settings={settings} onSaveSettings={onSaveSettings} />}
             {tab === "backup" && <BackupCard />}
+            {tab === "recycle" && <RecycleBin bots={bots} />}
             {tab === "help" && <HelpCard />}
             {tab === "about" && <AboutCard />}
             {tab === "defaults" && null}
@@ -90,20 +93,6 @@ export default function SettingsHub(props) {
             {tab === "logs" && <LogsPage />}
             {tab === "usage" && <UsagePage bots={bots} models={models} />}
             {tab === "models" ? null : null}
-          </div>
-        )}
-        {tab === "models" && <ModelDefaults settings={settings} models={models} onSaveSettings={onSaveSettings} />}
-        {tab === "general" && (
-          <div className="settings-cards">
-            <Card title="默认权限模式">
-              <Row label="新会话的默认权限" hint="只影响之后新建的会话。已有会话沿用各自保存的权限。完全访问不会再询问，模型可以以本机服务用户的身份执行命令、读写文件和访问网络。">
-                <select className="select-input" aria-label="默认权限模式" value={settings?.defaultPermissionMode || "auto"} onChange={(e) => onSaveSettings({ defaultPermissionMode: e.target.value })}>
-                  <option value="ask">每次询问</option>
-                  <option value="auto">自动审批</option>
-                  <option value="full">完全访问</option>
-                </select>
-              </Row>
-            </Card>
           </div>
         )}
       </div>
@@ -256,28 +245,6 @@ function AboutCard() {
   </Card>;
 }
 
-function ModelDefaults({ settings, models, onSaveSettings }) {
-  const chat = models.filter((m) => (m.modelType || "chat") === "chat");
-  const vision = chat.filter((m) => m.capabilities?.vision);
-  const image = models.filter((m) => m.modelType === "image");
-  const video = models.filter((m) => m.modelType === "video");
-  const sel = (key, list, empty) => (
-    <select className="select-input" value={settings?.[key] || ""} onChange={(e) => onSaveSettings({ [key]: e.target.value })}>
-      <option value="">{empty}</option>
-      {list.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
-    </select>
-  );
-  return (
-    <div className="settings-cards model-defaults">
-      <Card title="默认媒体模型">
-        <Row label="默认视觉模型" hint="当前对话模型不支持看图时，上传图片会自动改用这个模型。">{sel("defaultVisionModelId", vision, "自动选择第一个视觉模型")}</Row>
-        <Row label="默认生图模型" hint="用于 /image 和 generate_image。">{sel("defaultImageModelId", image, image.length ? "自动选择第一个生图模型" : "尚未添加生图模型")}</Row>
-        <Row label="默认生视频模型" hint="用于 /video 和 generate_video。">{sel("defaultVideoModelId", video, video.length ? "自动选择第一个生视频模型" : "尚未添加生视频模型")}</Row>
-      </Card>
-    </div>
-  );
-}
-
 function ComputerControlCard({ settings, onSaveSettings }) {
   const [status, setStatus] = useState(null);
   useEffect(() => {
@@ -302,5 +269,52 @@ function ComputerControlCard({ settings, onSaveSettings }) {
       <Row label="完全访问" hint="不再逐个询问，直接操作鼠标和键盘。" />
       <Row label="紧急停止" hint="电脑操控进行时，对话输入框上方会出现「紧急停止 (Esc)」按钮，点击后立即中止正在执行的电脑操作并停止本轮回复。" />
     </Card>
+    <SandboxCard />
   </div>;
+}
+
+
+function SandboxCard() {
+  const [sb, setSb] = useState(null);
+  const [folder, setFolder] = useState("");
+  const [pattern, setPattern] = useState("");
+  const [error, setError] = useState("");
+  const load = () => fetch("/api/sandbox").then((r) => r.json()).then(setSb).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
+  const save = async (patch) => {
+    setError("");
+    const res = await fetch("/api/sandbox", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+    const data = await res.json();
+    if (!res.ok) setError(data.error || "保存失败");
+    else setSb(data);
+  };
+  if (!sb) return null;
+  const toggle = (key, label) => (
+    <button type="button" role="switch" aria-checked={sb[key]} aria-label={label} className={"bsp-switch" + (sb[key] ? " on" : "")} onClick={() => save({ [key]: !sb[key] })}><span /></button>
+  );
+  return <Card title="沙箱防护">
+    <p className="ws-muted" style={{ padding: "8px 10px", margin: 0 }}>沙箱防护是一层防护规则，不是虚拟机隔离。它限制 Blubbo 自己的文件工具和命令能访问的范围，并拦截危险命令。默认开启，对所有权限模式生效，包括自动审批和完全访问，除非你在这里明确关闭某一层。</p>
+    <Row label="启用沙箱防护" hint="关闭后下面的限制都不再生效。">{toggle("enabled", "启用沙箱防护")}</Row>
+    <Row label="文件范围" hint="文件读写和命令工作目录只能在当前对话的项目文件夹、应用临时目录和允许列表内。">{toggle("fileScope", "文件范围")}</Row>
+    <Row label="危险命令拦截" hint="拦截格式化、删除磁盘根目录、关机、关闭 Defender、编码命令、下载后直接执行等。">{toggle("dangerousCommands", "危险命令拦截")}</Row>
+    <Row label="敏感位置保护" hint="始终拒绝读取浏览器登录数据、SSH/云凭据、系统凭据和 Blubbo 自己的密钥。">{toggle("sensitivePaths", "敏感位置保护")}</Row>
+    <Row label="命令网络访问" hint="询问时，命令访问网络前需要你批准。">
+      <select className="select-input" aria-label="命令网络访问" value={sb.network} onChange={(e) => save({ network: e.target.value })}>
+        <option value="allow">允许</option>
+        <option value="ask">询问</option>
+      </select>
+    </Row>
+    <div style={{ padding: "8px 10px" }}>
+      <strong>允许列表</strong>
+      <div className="ws-muted">项目文件夹之外、允许访问的文件夹。</div>
+      {(sb.allowList || []).map((f) => <div key={f} className="sandbox-line"><code>{f}</code><button type="button" className="btn btn-sm" onClick={() => save({ allowList: sb.allowList.filter((x) => x !== f) })}>移除</button></div>)}
+      <div className="sandbox-line"><input className="text-input" aria-label="允许访问的文件夹" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="例如 D:\\shared" /><button type="button" className="btn btn-sm" onClick={() => { if (folder.trim()) { save({ allowList: [...(sb.allowList || []), folder.trim()] }); setFolder(""); } }}>添加到允许列表</button></div>
+    </div>
+    <div style={{ padding: "8px 10px" }}>
+      <strong>拦截规则</strong>
+      {(sb.blockedPatterns || []).map((rule) => <div key={rule.id} className="sandbox-line"><span>{rule.label}</span><code>{rule.pattern}</code><button type="button" className="btn btn-sm" onClick={() => save({ blockedPatterns: sb.blockedPatterns.filter((x) => x.id !== rule.id) })}>删除</button></div>)}
+      <div className="sandbox-line"><input className="text-input" aria-label="新增拦截规则" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="正则表达式" /><button type="button" className="btn btn-sm" onClick={() => { if (pattern.trim()) { save({ blockedPatterns: [...(sb.blockedPatterns || []), { id: "custom-" + Date.now(), label: pattern.trim(), pattern: pattern.trim() }] }); setPattern(""); } }}>添加规则</button></div>
+    </div>
+    {error && <div className="plugin-market-error">{error}</div>}
+  </Card>;
 }

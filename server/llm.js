@@ -31,7 +31,7 @@ async function* parseSseStream(body) {
 }
 
 // --- OpenAI-compatible ---
-function buildOpenAiMessages(systemPrompt, messages, supportsVision) {
+function buildOpenAiMessages(systemPrompt, messages, supportsVision, passReasoning = false) {
   const out = [];
   if (systemPrompt) {
     out.push({ role: "system", content: systemPrompt });
@@ -56,6 +56,9 @@ function buildOpenAiMessages(systemPrompt, messages, supportsVision) {
       if (m.rawToolCalls && m.rawToolCalls.length > 0) {
         msg.tool_calls = m.rawToolCalls;
       }
+      // DeepSeek thinking mode rejects tool-call follow-ups unless reasoning_content is passed back.
+      if (typeof m.reasoningContent === "string") msg.reasoning_content = m.reasoningContent;
+      else if (m.rawToolCalls && m.rawToolCalls.length > 0 && passReasoning) msg.reasoning_content = "";
       out.push(msg);
     } else if (m.role === "tool") {
       out.push({
@@ -83,7 +86,7 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
 
   const payload = {
     model: model.modelName,
-    messages: buildOpenAiMessages(systemPrompt, messages, supportsVision),
+    messages: buildOpenAiMessages(systemPrompt, messages, supportsVision, Boolean(supportsTools && tools && tools.length > 0)),
     stream: true,
     temperature: typeof temperature === "number" ? temperature : 0.7
   };
@@ -145,17 +148,18 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
     const data = await res.json();
     if (data.usage) onUsage?.(openaiUsage(data.usage));
     const choice = data.choices?.[0];
-    const text = choice?.message?.content || "";
+    const text = typeof choice?.message?.content === "string" ? choice.message.content : Array.isArray(choice?.message?.content) ? choice.message.content.map((p) => typeof p === "string" ? p : p?.text || "").join("") : "";
     if (text && onDelta) onDelta(text);
     const tc = (choice?.message?.tool_calls || []).map((c) => ({
       id: c.id || `call_${Math.random().toString(36).slice(2, 8)}`,
       name: c.function?.name || "",
       argumentsRaw: c.function?.arguments || "{}"
     }));
-    return { content: text, toolCalls: tc, finishReason: choice?.finish_reason || "stop" };
+    return { content: text, reasoningContent: typeof choice?.message?.reasoning_content === "string" ? choice.message.reasoning_content : "", toolCalls: tc, finishReason: choice?.finish_reason || "stop" };
   }
 
   let content = "";
+  let reasoningContent = "";
   let finishReason = "stop";
   const toolCallMap = new Map();
 
@@ -172,9 +176,15 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
     if (!choice) continue;
     if (choice.finish_reason) finishReason = choice.finish_reason;
     const delta = choice.delta || {};
+    if (typeof delta.reasoning_content === "string") reasoningContent += delta.reasoning_content;
     if (typeof delta.content === "string" && delta.content.length > 0) {
       content += delta.content;
       if (onDelta) onDelta(delta.content);
+    } else if (Array.isArray(delta.content)) {
+      for (const part of delta.content) {
+        const text = typeof part === "string" ? part : part?.text;
+        if (text) { content += text; if (onDelta) onDelta(text); }
+      }
     }
     if (Array.isArray(delta.tool_calls)) {
       for (const tc of delta.tool_calls) {
@@ -198,7 +208,7 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
     .sort((a, b) => a[0] - b[0])
     .map(([, v]) => v);
 
-  return { content, toolCalls, finishReason };
+  return { content, reasoningContent, toolCalls, finishReason };
 }
 
 // --- Anthropic Messages API ---

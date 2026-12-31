@@ -1,3 +1,4 @@
+import FloatingLayer from "./FloatingLayer.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { conversationMenu } from "./ConversationActions.jsx";
 import { Check, ChevronDown, MessageSquare, Pencil, Plus, Search, Settings, Star, Trash2 } from "lucide-react";
@@ -19,7 +20,7 @@ export default function BotHeaderPill({
   useEffect(() => {
     if (!open) return;
     searchRef.current?.focus();
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const close = (e) => { if (!ref.current?.contains(e.target) && !e.target.closest?.(".floating-layer")) setOpen(false); };
     const esc = (e) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
@@ -82,7 +83,7 @@ export default function BotHeaderPill({
       </button>
       </div>
 
-      {open && <div className="bot-header-dropdown" role="dialog" aria-label="Bot 管理">
+      {open && <FloatingLayer anchorRef={ref} open={open} placement="bottom-start" className="bot-header-dropdown" role="dialog" ariaLabel="Bot 管理">
         <label className="bot-header-search">
           <Search size={14} />
           <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)}
@@ -149,7 +150,7 @@ export default function BotHeaderPill({
             ))}
           </div>}
         </div>
-      </div>}
+      </FloatingLayer>}
     </div>
   );
 }

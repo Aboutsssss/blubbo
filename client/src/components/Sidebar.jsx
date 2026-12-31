@@ -1,6 +1,6 @@
 import { UserAvatar } from "./BotAvatar.jsx";
 import React, { useState } from "react";
-import { conversationMenu, requestDeleteConversation } from "./ConversationActions.jsx";
+import { conversationMenu, requestDeleteConversation, archiveConversation } from "./ConversationActions.jsx";
 import BotAvatar from "./BotAvatar.jsx";
 import BotPanel from "./BotPanel.jsx";
 import {
@@ -17,6 +17,7 @@ import {
   Sun,
   Trash2,
   FolderInput,
+  Archive,
   Users,
   GraduationCap,
   Plug,
@@ -120,6 +121,15 @@ export default function Sidebar({
         </span>
         <span className="conv-title" title={conv.title}>{conv.title || "新对话"}</span>
         <div className="conv-actions" onClick={(e) => e.stopPropagation()}>
+          <button
+            className="icon-btn"
+            style={{ width: 22, height: 22 }}
+            title="归档"
+            aria-label="归档对话"
+            onClick={() => { archiveConversation(conv).catch((err) => window.alert(err.message)); }}
+          >
+            <Archive size={13} />
+          </button>
           <button
             className="icon-btn"
             style={{ width: 22, height: 22 }}

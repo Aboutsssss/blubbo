@@ -5,6 +5,7 @@ import { unzipSync, zipSync, strToU8, strFromU8 } from "./zip-lite.js";
 import { DATA_DIR, uid, getMcpServers, saveMcpServers, getSettings, saveSettings } from "./store.js";
 import { PLUGINS_DIR, loadPlugins, listPlugins } from "./plugins.js";
 import { connectMcpServer, disconnectMcpServer, getServerStatus } from "./mcp-manager.js";
+import { startOAuth, finishOAuth, hasOAuthToken, clearOAuthToken } from "./mcp-oauth.js";
 
 const REGISTRY_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "plugin-registry.json");
 const STATE_PATH = path.join(DATA_DIR, "plugin-market.json");
@@ -60,6 +61,11 @@ export function marketCatalog() {
       category: item.category,
       description: item.description,
       icon: item.icon,
+      logo: item.logo || "",
+      auth: item.auth || "",
+      transport: item.kind === "builtin" ? "builtin" : (item.transport || "stdio"),
+      url: item.url || "",
+      commandLine: item.kind === "builtin" || item.transport === "http" ? "" : [item.command, ...(item.args || [])].filter(Boolean).join(" "),
       recommended: Boolean(item.recommended),
       kind: item.kind,
       homepage: item.homepage || "",
@@ -79,6 +85,9 @@ export async function connectMarketItem(id, values = {}) {
   for (const field of item.fields || []) {
     if (field.required !== false && !String(values[field.key] || "").trim()) throw new Error("请填写" + field.label);
   }
+  if (item.auth === "oauth" && !hasOAuthToken(item.id) && !(item.fields || []).some((f) => String(values[f.key] || "").trim())) {
+    throw new Error("请先登录授权，或填写访问令牌");
+  }
   if (item.kind === "builtin") {
     const settings = getSettings();
     settings.globalDisabledPlugins = (settings.globalDisabledPlugins || []).filter((x) => x !== item.pluginId);
@@ -91,8 +100,8 @@ export async function connectMarketItem(id, values = {}) {
   let args = [...(item.args || [])];
   for (const field of item.fields || []) {
     const value = String(values[field.key] || "").trim();
-    if (field.arg) args = args.map((a) => a.replace(" + field.key + ", value));
-    else if (field.header) headers[field.header] = (field.prefix || "") + value;
+    if (field.arg) args = args.map((a) => a.replaceAll("${" + field.key + "}", value));
+    else if (field.header) { if (value) headers[field.header] = (field.prefix || "") + value; }
     else if (value) env[field.key] = value;
   }
   const command = item.command === "npx" && process.platform === "win32" ? "npx.cmd" : item.command;
@@ -108,6 +117,7 @@ export async function connectMarketItem(id, values = {}) {
     headers,
     enabled: true,
     marketId: item.id,
+    ...(item.auth === "oauth" && hasOAuthToken(item.id) && !headers.Authorization ? { oauthMarketId: item.id } : {}),
     createdAt: new Date().toISOString()
   };
   const servers = getMcpServers();
@@ -140,6 +150,7 @@ export async function disconnectMarketItem(id, { silent } = {}) {
     delete state.connections[item.id];
     writeState(state);
   }
+  if (!silent) clearOAuthToken(id);
   return silent ? null : marketCatalog();
 }
 
@@ -203,7 +214,34 @@ export function exportPluginZip(id) {
   return { name: pluginId + ".zip", buffer: Buffer.from(zipSync(entries)) };
 }
 
+function callbackPage(title, message) {
+  const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>" + esc(title) + "</title><body style=\"font-family:sans-serif;padding:40px;text-align:center\"><h2>" + esc(title) + "</h2><p>" + esc(message) + "</p><script>setTimeout(function(){window.close()},2500)<\/script></body></html>";
+}
+
 export function registerPluginMarketRoutes(app) {
+  app.post("/api/plugin-market/:id/oauth/start", async (req, res) => {
+    try {
+      const item = registry().items.find((i) => i.id === req.params.id);
+      if (!item || item.auth !== "oauth" || !item.url) throw new Error("这个插件不支持登录授权");
+      res.json(await startOAuth(item));
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+  app.get("/api/plugin-market/:id/oauth/status", (req, res) => {
+    const state = readState();
+    const link = state.connections[req.params.id];
+    const server = link && getMcpServers().find((s) => s.id === link.serverId);
+    res.json({ authorized: hasOAuthToken(req.params.id), connected: Boolean(server) });
+  });
+  app.get("/oauth/callback", async (req, res) => {
+    try {
+      const marketId = await finishOAuth(req.query || {});
+      await connectMarketItem(marketId, {});
+      res.type("html").send(callbackPage("授权成功", "已连接插件，可以关闭此页面并返回 Blubbo。"));
+    } catch (err) {
+      res.status(400).type("html").send(callbackPage("授权失败", err.message));
+    }
+  });
   app.get("/api/plugin-market", (_req, res) => res.json(marketCatalog()));
   app.post("/api/plugin-market/:id/connect", async (req, res) => {
     try { res.json(await connectMarketItem(req.params.id, req.body?.values || {})); }

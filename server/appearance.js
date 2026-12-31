@@ -381,8 +381,14 @@ export function saveAppearance(patch = {}) {
   return next;
 }
 
+export function listCustomBackgrounds() {
+  try {
+    return fs.readdirSync(BG_DIR()).filter((f) => /^custom-[\w.-]+\.(png|jpg|jpeg|webp|gif)$/i.test(f)).sort().map((f) => ({ id: f }));
+  } catch { return []; }
+}
+
 export function appearancePayload() {
-  return { appearance: getAppearance(), skins: listSkins(), backgrounds: BUILTIN_BACKGROUNDS, accents: ACCENTS };
+  return { appearance: getAppearance(), skins: listSkins(), backgrounds: BUILTIN_BACKGROUNDS, customBackgrounds: listCustomBackgrounds(), accents: ACCENTS };
 }
 
 function notify(reason) {
@@ -431,6 +437,20 @@ export function registerAppearanceRoutes(app) {
       const appearance = saveAppearance({ background: { type: "custom", id: file } });
       notify("appearance");
       res.json({ ...appearancePayload(), appearance, file, name: String(name || "") });
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+  app.delete("/api/appearance/backgrounds/:file", (req, res) => {
+    try {
+      const f = String(req.params.file || "");
+      if (!/^custom-[\w.-]+\.(png|jpg|jpeg|webp|gif)$/i.test(f)) return res.status(400).json({ error: "只能删除上传的背景图片" });
+      const p = path.join(BG_DIR(), f);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+      let appearance = getAppearance();
+      if (appearance.background?.type === "custom" && appearance.background?.id === f) {
+        appearance = saveAppearance({ background: { type: "none", id: "" } });
+      }
+      notify("appearance");
+      res.json({ ...appearancePayload(), appearance });
     } catch (err) { res.status(400).json({ error: err.message }); }
   });
   app.get("/api/skins", (_req, res) => res.json({ skins: listSkins() }));

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import ConversationActions, { conversationMenu } from "./components/ConversationActions.jsx";
+import ConversationActions, { conversationMenu, ARCHIVED_EVENT } from "./components/ConversationActions.jsx";
 import { api, sendChatMessage } from "./api.js";
 import Sidebar from "./components/Sidebar.jsx";
 import ChatView from "./components/ChatView.jsx";
@@ -67,6 +67,21 @@ export default function App() {
   const [activeConv, setActiveConv] = useState(null);
   const [selectedModelId, setSelectedModelId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    const onArchived = async (e) => {
+      const id = e.detail?.id;
+      if (!id) return;
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      setActiveConv((prev) => prev?.id === id ? null : prev);
+      setActiveConvId((prev) => prev === id ? null : prev);
+      setGroupId((prev) => prev === id ? null : prev);
+      showToast("已归档，可在 设置 → 回收站 中恢复");
+      try { setConversations(await api.listConversations(searchQuery)); } catch {}
+    };
+    window.addEventListener(ARCHIVED_EVENT, onArchived);
+    return () => window.removeEventListener(ARCHIVED_EVENT, onArchived);
+  }, [searchQuery]);
 
   const [view, setView] = useState("chat"); // "chat" | "settings"
   const [settingsTab, setSettingsTab] = useState("models");
@@ -864,8 +879,8 @@ export default function App() {
         const target = bots.find((b) => b.id === botContextMenu.id);
         if (!target) return null;
         const close = () => setBotContextMenu(null);
-        const left = Math.min(botContextMenu.x, window.innerWidth - 190);
-        const top = Math.min(botContextMenu.y, window.innerHeight - 190);
+        const left = Math.max(8, Math.min(botContextMenu.x, window.innerWidth - 190));
+        const top = Math.max(8, Math.min(botContextMenu.y, window.innerHeight - 190));
         return (
           <div className="bot-context-backdrop" onMouseDown={close} onContextMenu={(e) => { e.preventDefault(); close(); }}>
             <div className="bot-context-menu" role="menu" aria-label="Bot 操作" style={{ left, top }} onMouseDown={(e) => e.stopPropagation()}>

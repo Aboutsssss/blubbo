@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { marked } from "marked";
 import BotMounts, { toggleMount } from "./BotMounts.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import BotAvatar from "./BotAvatar.jsx";
@@ -47,7 +49,9 @@ export default function SettingsView({
   mcpServers,
   plugins,
   actions,
-  embedded = false
+  embedded = false,
+  settings,
+  onSaveSettings
 }) {
   // --- Models Form ---
   const emptyModel = {
@@ -112,6 +116,14 @@ export default function SettingsView({
   const emptySkill = { id: null, name: "", description: "", tags: "", instructions: "" };
   const [skillForm, setSkillForm] = useState(emptySkill);
   const [showSkillForm, setShowSkillForm] = useState(false);
+  const [skillDetail, setSkillDetail] = useState(null);
+  const openSkillDetail = async (sk) => {
+    setSkillDetail(sk);
+    try {
+      const res = await fetch("/api/skills/" + encodeURIComponent(sk.id));
+      if (res.ok) setSkillDetail(await res.json());
+    } catch {}
+  };
   const skillFileRef = useRef(null);
 
   // --- MCP Form ---
@@ -515,6 +527,7 @@ export default function SettingsView({
                     </div>
                   ))}
                 </div>
+                <ModelDefaults settings={settings} models={models} onSaveSettings={onSaveSettings} />
               </>
             )}
 
@@ -768,7 +781,9 @@ export default function SettingsView({
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {skills.map((sk) => (
-                    <div key={sk.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div key={sk.id} className="card skill-card" role="button" tabIndex={0} style={{ display: "flex", flexDirection: "column", gap: 8, cursor: "pointer" }}
+                      onClick={() => openSkillDetail(sk)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSkillDetail(sk); } }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
                         <div>
                           <span style={{ fontWeight: 600, fontSize: 15 }}>{sk.name}</span>
@@ -777,7 +792,8 @@ export default function SettingsView({
                         <div style={{ display: "flex", gap: 6 }}>
                           <button
                             className="btn btn-sm"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setSkillForm({
                                 id: sk.id,
                                 name: sk.name,
@@ -792,7 +808,8 @@ export default function SettingsView({
                           </button>
                           <button
                             className="btn btn-danger btn-sm"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               if (window.confirm(`确定删除技能「${sk.name}」？`)) actions.deleteSkill(sk.id);
                             }}
                           >
@@ -806,12 +823,39 @@ export default function SettingsView({
                           {sk.tags.map((t) => <span key={t} className="badge">{t}</span>)}
                         </div>
                       )}
-                      <pre className="tool-pre" style={{ background: "var(--code-bg)", padding: 10, borderRadius: 8, border: "1px solid var(--border)" }}>
-                        {sk.instructions.slice(0, 320)}{sk.instructions.length > 320 ? "…" : ""}
-                      </pre>
+
                     </div>
                   ))}
                 </div>
+                {skillDetail && createPortal(
+                  <div className="skill-detail-backdrop" onClick={() => setSkillDetail(null)}>
+                    <aside className="skill-detail" role="dialog" aria-label={skillDetail.name + " 详情"} onClick={(e) => e.stopPropagation()}>
+                      <div className="skill-detail-head">
+                        <div>
+                          <strong>{skillDetail.name}</strong>
+                          <span className="ws-muted"> data/skills/{skillDetail.id}/SKILL.md</span>
+                        </div>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button type="button" className="btn btn-sm" onClick={() => {
+                            const sk = skillDetail;
+                            setSkillDetail(null);
+                            setSkillForm({ id: sk.id, name: sk.name, description: sk.description, tags: (sk.tags || []).join(", "), instructions: sk.instructions });
+                            setShowSkillForm(true);
+                          }}>编辑</button>
+                          <button type="button" className="btn btn-sm" onClick={() => setSkillDetail(null)}>关闭</button>
+                        </div>
+                      </div>
+                      <p className="ws-muted">{skillDetail.description}</p>
+                      {skillDetail.tags?.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{skillDetail.tags.map((t) => <span key={t} className="badge">{t}</span>)}</div>}
+                      <div className="markdown-body skill-detail-body" dangerouslySetInnerHTML={{ __html: marked.parse(skillDetail.raw || skillDetail.instructions || "") }} />
+                      <div className="skill-detail-files">
+                        <strong>辅助文件</strong>
+                        {(skillDetail.files || []).length ? <ul>{skillDetail.files.map((f) => <li key={f}>{f}</li>)}</ul> : <div className="ws-muted">没有其他辅助文件</div>}
+                      </div>
+                    </aside>
+                  </div>,
+                  document.body
+                )}
               </>
             )}
 
@@ -1100,6 +1144,21 @@ export default function SettingsView({
                     </div>
                   </div>
                 </div>
+                <section className="settings-group-card general-permission-card">
+                  <h3>默认权限模式</h3>
+                  <div className="settings-group-body">
+                    <div className="settings-row">
+                      <div><div>新会话的默认权限</div><div className="ws-muted">只影响之后新建的会话。已有会话沿用各自保存的权限。完全访问不会再询问，模型可以以本机服务用户的身份执行命令、读写文件和访问网络。</div></div>
+                      <div className="settings-row-control">
+                        <select className="select-input" aria-label="默认权限模式" value={settings?.defaultPermissionMode || "auto"} onChange={(e) => onSaveSettings?.({ defaultPermissionMode: e.target.value })}>
+                          <option value="ask">每次询问</option>
+                          <option value="auto">自动审批</option>
+                          <option value="full">完全访问</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </section>
               </>
             )}
           </div>
@@ -1108,3 +1167,33 @@ export default function SettingsView({
     </div>
   );
 }
+
+function MdRow({ label, hint, children }) {
+  return <div className="settings-row"><div><div>{label}</div>{hint && <div className="ws-muted">{hint}</div>}</div><div className="settings-row-control">{children}</div></div>;
+}
+
+function ModelDefaults({ settings, models, onSaveSettings }) {
+  const chat = (models || []).filter((m) => (m.modelType || "chat") === "chat");
+  const vision = chat.filter((m) => m.capabilities?.vision);
+  const image = (models || []).filter((m) => m.modelType === "image");
+  const video = (models || []).filter((m) => m.modelType === "video");
+  const sel = (key, list, empty) => (
+    <select className="select-input" value={settings?.[key] || ""} onChange={(e) => onSaveSettings({ [key]: e.target.value })}>
+      <option value="">{empty}</option>
+      {list.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
+    </select>
+  );
+  return (
+    <div className="model-defaults-inline">
+      <section className="settings-group-card">
+        <h3>默认媒体模型</h3>
+        <div className="settings-group-body">
+        <MdRow label="默认视觉模型" hint="当前对话模型不支持看图时，上传图片会自动改用这个模型。">{sel("defaultVisionModelId", vision, "自动选择第一个视觉模型")}</MdRow>
+        <MdRow label="默认生图模型" hint="用于 /image 和 generate_image。">{sel("defaultImageModelId", image, image.length ? "自动选择第一个生图模型" : "尚未添加生图模型")}</MdRow>
+        <MdRow label="默认生视频模型" hint="用于 /video 和 generate_video。">{sel("defaultVideoModelId", video, video.length ? "自动选择第一个生视频模型" : "尚未添加生视频模型")}</MdRow>
+      </div>
+      </section>
+    </div>
+  );
+}
+

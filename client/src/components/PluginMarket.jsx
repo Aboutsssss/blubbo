@@ -16,6 +16,8 @@ export default function PluginMarket({ onOpenConversation, bots }) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [searchConfigOpen, setSearchConfigOpen] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [oauthNote, setOauthNote] = useState("");
   const [plugins, setPlugins] = useState([]);
   const [exportId, setExportId] = useState("");
   const fileRef = useRef(null);
@@ -35,7 +37,37 @@ export default function PluginMarket({ onOpenConversation, bots }) {
 
   const connect = async (item) => {
     setError("");
-    if ((item.fields || []).length) {
+    if (item.auth === "oauth") {
+      setBusy(item.id);
+      try {
+        const res = await fetch("/api/plugin-market/" + item.id + "/oauth/start", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "无法开始授权");
+        if (data.needsToken) {
+          setOauthNote(data.reason || "请填写访问令牌");
+          setForm(item);
+          setValues({});
+          return;
+        }
+        window.open(data.authorizationUrl, "_blank", "noopener");
+        setOauthNote("已在新标签页打开登录授权。完成后这里会显示已连接。");
+        const started = Date.now();
+        const timer = setInterval(async () => {
+          try {
+            const st = await (await fetch("/api/plugin-market/" + item.id + "/oauth/status")).json();
+            if (st.connected || Date.now() - started > 5 * 60 * 1000) {
+              clearInterval(timer);
+              await load();
+              setDetail((d) => d && d.id === item.id ? { ...d, connected: st.connected || d.connected } : d);
+              if (st.connected) setOauthNote("");
+            }
+          } catch {}
+        }, 1500);
+      } catch (err) { setError(err.message); }
+      finally { setBusy(""); }
+      return;
+    }
+    if ((item.fields || []).some((f) => f.required !== false)) {
       setForm(item);
       setValues({});
       return;
@@ -113,20 +145,20 @@ export default function PluginMarket({ onOpenConversation, bots }) {
   }
 
   const card = (item) => (
-    <div className="plugin-market-card" key={item.id}>
-      <div className="plugin-market-icon" aria-hidden="true">{item.icon}</div>
+    <div className="plugin-market-card" key={item.id} onClick={() => { setDetail(item); setOauthNote(""); }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setDetail(item); }}>
+      <div className="plugin-market-icon" aria-hidden="true">{item.logo ? <img src={item.logo} alt="" /> : (item.icon || item.name.slice(0, 1))}</div>
       <div className="plugin-market-meta">
         <strong>{item.name}</strong>
         <span>{item.description}</span>
         {item.unavailable && <em>{item.unavailable}</em>}
       </div>
       {item.id === "web-search" && (
-        <button type="button" className="plugin-connect" aria-label="配置网页搜索" onClick={() => setSearchConfigOpen(true)}>配置</button>
+        <button type="button" className="plugin-connect" aria-label="配置网页搜索" onClick={(e) => { e.stopPropagation(); setSearchConfigOpen(true); }}>配置</button>
       )}
       {item.connected ? (
-        <button type="button" className="plugin-connect connected" disabled={busy === item.id} onClick={() => disconnect(item)}>已连接</button>
+        <button type="button" className="plugin-connect connected" disabled={busy === item.id} onClick={(e) => { e.stopPropagation(); disconnect(item); }}>已连接</button>
       ) : (
-        <button type="button" className="plugin-connect" disabled={busy === item.id || Boolean(item.unavailable)} onClick={() => connect(item)}>{busy === item.id ? "连接中" : "Connect"}</button>
+        <button type="button" className="plugin-connect" disabled={busy === item.id || Boolean(item.unavailable)} onClick={(e) => { e.stopPropagation(); connect(item); }}>{busy === item.id ? "连接中" : "连接"}</button>
       )}
     </div>
   );
@@ -168,6 +200,43 @@ export default function PluginMarket({ onOpenConversation, bots }) {
       {category !== "所有的" && filtered.length === 0 && null}
 
       {searchConfigOpen && <WebSearchSettings onClose={() => setSearchConfigOpen(false)} />}
+
+      {detail && (() => {
+        const item = catalog.items.find((i) => i.id === detail.id) || detail;
+        return (
+          <div className="plugin-dialog-backdrop" onClick={() => setDetail(null)}>
+            <div className="plugin-dialog plugin-detail" role="dialog" aria-label={item.name + " 详情"} onClick={(e) => e.stopPropagation()}>
+              <div className="plugin-detail-head">
+                <div className="plugin-market-icon plugin-detail-logo">{item.logo ? <img src={item.logo} alt="" /> : (item.icon || item.name.slice(0, 1))}</div>
+                <div>
+                  <h3>{item.name}</h3>
+                  <span className="plugin-detail-category">{item.category}</span>
+                </div>
+              </div>
+              <p>{item.description}</p>
+              <dl className="plugin-detail-meta">
+                <dt>{item.transport === "http" ? "服务器地址" : item.transport === "builtin" ? "类型" : "启动命令"}</dt>
+                <dd><code>{item.transport === "http" ? item.url : item.transport === "builtin" ? "Blubbo 内置插件" : (item.commandLine || "—")}</code></dd>
+              </dl>
+              {item.unavailable && <p className="plugin-market-error">{item.unavailable}</p>}
+              {oauthNote && <p className="ws-muted">{oauthNote}</p>}
+              {item.auth === "oauth" && (item.fields || []).length > 0 && !item.connected && (
+                <button type="button" className="btn btn-sm" onClick={() => { setForm(item); setValues({}); }}>改用访问令牌</button>
+              )}
+              <div className="plugin-dialog-actions">
+                <button type="button" onClick={() => setDetail(null)}>关闭</button>
+                {item.id === "web-search" && <button type="button" onClick={() => setSearchConfigOpen(true)}>配置</button>}
+                {item.connected ? (
+                  <button type="button" className="primary" disabled={busy === item.id} onClick={() => disconnect(item)}>断开</button>
+                ) : (
+                  <button type="button" className="primary" disabled={busy === item.id || Boolean(item.unavailable)} onClick={() => connect(item)}>{busy === item.id ? "连接中" : "连接"}</button>
+                )}
+                {item.connected && <span className="plugin-detail-connected">已连接</span>}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {form && (
         <div className="plugin-dialog-backdrop" onClick={() => setForm(null)}>

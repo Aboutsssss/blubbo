@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { marked } from "marked";
 import { Plus, Send, Square, Pencil, Trash2 } from "lucide-react";
 import BotAvatar from "../BotAvatar.jsx";
-import { conversationMenu, requestDeleteConversation, onConversationDeleted } from "../ConversationActions.jsx";
+import { conversationMenu, requestDeleteConversation, onConversationDeleted, archiveConversation, ARCHIVED_EVENT } from "../ConversationActions.jsx";
 import { req, useResource, Header, Empty, ErrorBox } from "./common.jsx";
 
 export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGroupChange }) {
@@ -12,6 +12,8 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [live, setLive] = useState(null);
+  const [failures, setFailures] = useState([]);
+  const [groupApproval, setGroupApproval] = useState(null);
   const abort = useRef(null);
   const end = useRef(null);
   const group = r.data.find((g) => g.id === selected) || null;
@@ -19,6 +21,14 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
   selectedGroupRef.current = selected;
   const reloadGroups = r.reload;
   const setGroups = r.setData;
+  useEffect(() => {
+    const onArchived = ({ detail }) => {
+      reloadGroups();
+      if (detail?.id === selected) setSelected(null);
+    };
+    window.addEventListener(ARCHIVED_EVENT, onArchived);
+    return () => window.removeEventListener(ARCHIVED_EVENT, onArchived);
+  }, [selected, reloadGroups]);
   useEffect(() => onConversationDeleted(({ id }) => {
     if (selectedGroupRef.current === id) {
       setSelected(null);
@@ -65,7 +75,7 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
     if (!group || !input.trim() || live || group.running) return;
     const content = input.trim();
     const id = group.id;
-    setInput(""); setError("");
+    setInput(""); setError(""); setFailures([]); setGroupApproval(null);
     const controller = new AbortController();
     abort.current = controller;
     setLive({ groupId: id, botId: null, text: "", tools: [] });
@@ -105,8 +115,13 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
               setLive((p) => ({ ...p, tools:[...(p?.tools || []), data] }));
             } else if (event === "tool_call_result") {
               setLive((p) => ({ ...p, tools:(p?.tools || []).map((t)=>t.id===data.id ? data : t) }));
+            } else if (event === "approval_request") {
+              setGroupApproval({ ...data, groupId: id });
+            } else if (event === "approval_resolved") {
+              setGroupApproval(null);
             } else if (event === "error" || event === "bot_error") {
               setError((p) => [p, data.error].filter(Boolean).join("\n"));
+              if (event === "error") setFailures((prev) => [...prev, { groupId: id, error: data.error }]);
             } else if (event === "group_done") ended = true;
           }
         }
@@ -120,6 +135,14 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
       await r.reload();
       onChanged?.();
     }
+  }
+
+  async function decideGroupApproval(decision) {
+    if (!groupApproval?.id) return;
+    try {
+      await req("/approvals/" + groupApproval.id, "POST", { decision });
+      setGroupApproval(null);
+    } catch (err) { setError(err.message); }
   }
 
   async function stop() {
@@ -155,9 +178,10 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
     <div className="group-layout">
       <div className="group-list">
         {!r.data.length && <div className="ws-muted" style={{padding:12}}>暂无群聊</div>}
-        {r.data.map(g=><button key={g.id} onContextMenu={conversationMenu({ ...g, isGroup: true })} disabled={Boolean(live && live.groupId!==g.id)} className={"group-list-item "+(selected===g.id?"active":"")} onClick={()=>{setSelected(g.id);setError("");}}>
+        {r.data.map(g=><div key={g.id} className={"group-list-item group-list-row "+(selected===g.id?"active":"")} onContextMenu={conversationMenu({ ...g, isGroup: true })} onClick={()=>{setSelected(g.id);setError("");}}>
           <strong>{g.title}</strong><span className="ws-muted">{g.participantBotIds.length} 个智能体 · {g.messages.length} 条消息</span>
-        </button>)}
+          <button type="button" className="icon-btn group-archive" title="归档" aria-label={"归档群聊 " + g.title} onClick={(e)=>{e.stopPropagation(); archiveConversation({ ...g, isGroup: true }).catch(err=>setError(err.message));}}>归档</button>
+        </div>)}
       </div>
       <div className="group-chat card">
         {!group ? <Empty>创建一个群聊，邀请多个智能体一起讨论。</Empty> : <>
@@ -180,7 +204,7 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
                 <div className="group-message-content">
                   <div className="ws-muted">{m.role==="user"?"我":(b?.name || m.botName || "智能体")}</div>
                   {!!m.toolCalls?.length && <details className="ws-muted"><summary>{m.toolCalls.length} 次工具调用</summary>{m.toolCalls.map((t,i)=><pre className="tool-pre" key={i}>{t.name+"\n"+JSON.stringify(t.result,null,2)}</pre>)}</details>}
-                  {m.role==="user"?<div className="msg-bubble ws-pre">{m.content}</div>:<div className="msg-bubble markdown-body" dangerouslySetInnerHTML={{__html:marked.parse(m.content||"")}}/>}
+                  {m.error ? <div className="msg-bubble group-bot-error" role="alert">回复失败：{m.error}</div> : m.role==="user"?<div className="msg-bubble ws-pre">{m.content}</div>:<div className="msg-bubble markdown-body" dangerouslySetInnerHTML={{__html:marked.parse(m.content||"")}}/>}
                 </div>
               </div>;
             })}
@@ -188,6 +212,14 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
               {live.botId && <BotAvatar bot={bots.find(b=>b.id===live.botId)} size={30}/>}
               <div className="group-message-content"><div className="ws-muted">{bots.find(b=>b.id===live.botId)?.name || "正在处理…"}</div><div className="msg-bubble ws-pre">{live.text || (live.tools.length ? "正在调用工具："+live.tools.map(t=>t.name).join("、") : "思考中…")}</div></div>
             </div>}
+            {groupApproval && groupApproval.groupId === group.id && <div className="group-approval" role="alertdialog" aria-label="群聊操作确认">
+              <div>{groupApproval.summary || "需要你的批准"}</div>
+              <div className="ws-actions">
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => decideGroupApproval("allow")}>允许</button>
+                <button type="button" className="btn btn-sm" onClick={() => decideGroupApproval("deny")}>拒绝</button>
+              </div>
+            </div>}
+            {failures.filter((f) => f.groupId === group.id).map((f, i) => <div key={i} className="group-bot-error msg-bubble" role="alert">回复失败：{f.error}</div>)}
             <div ref={end}/>
           </div>
           <form className="composer-box group-composer" onSubmit={send}>

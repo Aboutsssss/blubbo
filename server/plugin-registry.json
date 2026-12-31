@@ -1,6 +1,5 @@
 {
   "categories": [
-    "Advertising",
     "Analytics",
     "Apps",
     "Developer",
@@ -68,24 +67,28 @@
       "id": "notion",
       "name": "Notion",
       "category": "Apps",
-      "description": "搜索、读取和更新 Notion 页面与数据库。",
+      "description": "搜索和编辑 Notion 页面与数据库。通过 Notion 官方远程 MCP 登录授权。",
       "icon": "📝",
       "recommended": true,
       "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@notionhq/notion-mcp-server"
-      ],
+      "command": "",
+      "args": [],
       "fields": [
         {
           "key": "NOTION_TOKEN",
-          "label": "Notion 集成令牌",
+          "label": "Notion 集成令牌（可选，无法登录时使用）",
           "secret": true,
-          "required": true
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
         }
       ],
-      "homepage": "https://github.com/makenotion/notion-mcp-server"
+      "homepage": "https://github.com/makenotion/notion-mcp-server",
+      "logo": "/plugin-icons/notion.svg",
+      "transport": "http",
+      "url": "https://mcp.notion.com/mcp",
+      "auth": "oauth",
+      "requires": ""
     },
     {
       "id": "playwright",
@@ -101,22 +104,8 @@
         "@playwright/mcp@latest"
       ],
       "fields": [],
-      "homepage": "https://github.com/microsoft/playwright-mcp"
-    },
-    {
-      "id": "fetch",
-      "name": "Fetch",
-      "category": "Developer",
-      "description": "抓取网页内容并转换成适合模型阅读的文本。",
-      "icon": "🌐",
-      "kind": "mcp",
-      "command": "uvx",
-      "args": [
-        "mcp-server-fetch"
-      ],
-      "fields": [],
-      "requires": "uvx",
-      "homepage": "https://github.com/modelcontextprotocol/servers"
+      "homepage": "https://github.com/microsoft/playwright-mcp",
+      "logo": "/plugin-icons/playwright.svg"
     },
     {
       "id": "git",
@@ -131,45 +120,8 @@
       ],
       "fields": [],
       "requires": "uvx",
-      "homepage": "https://github.com/modelcontextprotocol/servers"
-    },
-    {
-      "id": "time",
-      "name": "Time",
-      "category": "More",
-      "description": "查询当前时间和不同时区之间的转换。",
-      "icon": "🕒",
-      "kind": "mcp",
-      "command": "uvx",
-      "args": [
-        "mcp-server-time"
-      ],
-      "fields": [],
-      "requires": "uvx",
-      "homepage": "https://github.com/modelcontextprotocol/servers"
-    },
-    {
-      "id": "brave-search",
-      "name": "Brave Search",
-      "category": "Analytics",
-      "description": "用 Brave Search API 搜索网页、新闻和图片。",
-      "icon": "🦁",
-      "recommended": true,
-      "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@brave/brave-search-mcp-server"
-      ],
-      "fields": [
-        {
-          "key": "BRAVE_API_KEY",
-          "label": "Brave Search API Key",
-          "secret": true,
-          "required": true
-        }
-      ],
-      "homepage": "https://github.com/brave/brave-search-mcp-server"
+      "homepage": "https://github.com/modelcontextprotocol/servers",
+      "logo": "/plugin-icons/git.svg"
     },
     {
       "id": "context7",
@@ -187,114 +139,71 @@
       "homepage": "https://github.com/upstash/context7"
     },
     {
-      "id": "firecrawl",
-      "name": "Firecrawl",
-      "category": "Analytics",
-      "description": "抓取和爬取网站，提取结构化页面内容。",
-      "icon": "🔥",
-      "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "firecrawl-mcp"
-      ],
-      "fields": [
-        {
-          "key": "FIRECRAWL_API_KEY",
-          "label": "Firecrawl API Key",
-          "secret": true,
-          "required": true
-        }
-      ],
-      "homepage": "https://github.com/firecrawl/firecrawl-mcp-server"
-    },
-    {
-      "id": "tavily",
-      "name": "Tavily",
-      "category": "Analytics",
-      "description": "面向智能体的网页搜索和内容提取。",
-      "icon": "🔎",
-      "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "tavily-mcp"
-      ],
-      "fields": [
-        {
-          "key": "TAVILY_API_KEY",
-          "label": "Tavily API Key",
-          "secret": true,
-          "required": true
-        }
-      ],
-      "homepage": "https://github.com/tavily-ai/tavily-mcp"
-    },
-    {
       "id": "exa",
       "name": "Exa",
       "category": "Analytics",
-      "description": "用 Exa 做语义网页搜索和相似内容查找。",
+      "description": "使用 Exa 官方远程 MCP 进行网页搜索和内容检索。",
       "icon": "✨",
       "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "exa-mcp-server"
-      ],
-      "fields": [
-        {
-          "key": "EXA_API_KEY",
-          "label": "Exa API Key",
-          "secret": true,
-          "required": true
-        }
-      ],
-      "homepage": "https://github.com/exa-labs/exa-mcp-server"
+      "command": "",
+      "args": [],
+      "fields": [],
+      "homepage": "https://github.com/exa-labs/exa-mcp-server",
+      "transport": "http",
+      "url": "https://mcp.exa.ai/mcp",
+      "requires": ""
     },
     {
       "id": "supabase",
       "name": "Supabase",
       "category": "Developer",
-      "description": "管理 Supabase 项目、数据库表和配置。",
+      "description": "管理 Supabase 项目、数据库和日志。通过 Supabase 官方远程 MCP 登录授权。",
       "icon": "⚡",
       "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@supabase/mcp-server-supabase@latest"
-      ],
+      "command": "",
+      "args": [],
       "fields": [
         {
           "key": "SUPABASE_ACCESS_TOKEN",
-          "label": "Supabase 访问令牌",
+          "label": "Supabase 访问令牌（可选）",
           "secret": true,
-          "required": true
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
         }
       ],
-      "homepage": "https://github.com/supabase-community/supabase-mcp"
+      "homepage": "https://github.com/supabase-community/supabase-mcp",
+      "logo": "/plugin-icons/supabase.svg",
+      "transport": "http",
+      "url": "https://mcp.supabase.com/mcp",
+      "auth": "oauth",
+      "requires": ""
     },
     {
       "id": "sentry",
       "name": "Sentry",
       "category": "Developer",
-      "description": "查询 Sentry 中的错误、问题和项目。",
+      "description": "查询 Sentry 项目、Issue 和错误详情。通过 Sentry 官方远程 MCP 登录授权。",
       "icon": "🛡️",
       "kind": "mcp",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@sentry/mcp-server"
-      ],
+      "command": "",
+      "args": [],
       "fields": [
         {
           "key": "SENTRY_ACCESS_TOKEN",
-          "label": "Sentry 访问令牌",
+          "label": "Sentry 访问令牌（可选）",
           "secret": true,
-          "required": false
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
         }
       ],
-      "homepage": "https://github.com/getsentry/sentry-mcp"
+      "homepage": "https://github.com/getsentry/sentry-mcp",
+      "logo": "/plugin-icons/sentry.svg",
+      "transport": "http",
+      "url": "https://mcp.sentry.dev/mcp",
+      "auth": "oauth",
+      "requires": ""
     },
     {
       "id": "github",
@@ -316,7 +225,9 @@
           "prefix": "Bearer "
         }
       ],
-      "homepage": "https://github.com/github/github-mcp-server"
+      "homepage": "https://github.com/github/github-mcp-server",
+      "logo": "/plugin-icons/github.svg",
+      "auth": "token"
     },
     {
       "id": "time-calc",
@@ -347,6 +258,236 @@
       "kind": "builtin",
       "pluginId": "web-search",
       "fields": []
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "category": "Apps",
+      "description": "查询和创建 Linear 的 Issue、项目和周期。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Linear API Key（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/linear.svg",
+      "homepage": ""
+    },
+    {
+      "id": "atlassian",
+      "name": "Atlassian",
+      "category": "Apps",
+      "description": "访问 Jira 和 Confluence 的内容。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.atlassian.com/v1/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Atlassian API Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/atlassian.svg",
+      "homepage": ""
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "category": "Finance",
+      "description": "查询 Stripe 客户、付款、订阅和发票。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.stripe.com",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Stripe 受限 API Key（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/stripe.svg",
+      "homepage": ""
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "category": "Developer",
+      "description": "查看 Vercel 项目、部署和日志。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.vercel.com",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Vercel Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/vercel.svg",
+      "homepage": ""
+    },
+    {
+      "id": "netlify",
+      "name": "Netlify",
+      "category": "Developer",
+      "description": "管理 Netlify 站点和部署。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.netlify.com/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Netlify Personal Access Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/netlify.svg",
+      "homepage": ""
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "category": "Developer",
+      "description": "管理 Cloudflare 账户、Workers 和 DNS 等资源。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.cloudflare.com/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Cloudflare API Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/cloudflare.svg",
+      "homepage": ""
+    },
+    {
+      "id": "paypal",
+      "name": "PayPal",
+      "category": "Finance",
+      "description": "查询 PayPal 订单、发票和交易。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.paypal.com/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "PayPal Access Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/paypal.svg",
+      "homepage": ""
+    },
+    {
+      "id": "intercom",
+      "name": "Intercom",
+      "category": "Apps",
+      "description": "查询 Intercom 会话、联系人和工单。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.intercom.com/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Intercom Access Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/intercom.svg",
+      "homepage": ""
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "category": "Apps",
+      "description": "搜索和创建 Canva 设计。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.canva.com/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Canva Access Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/canva.svg",
+      "homepage": ""
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "category": "Apps",
+      "description": "读取 Figma 设计文件和组件信息。",
+      "icon": "",
+      "kind": "mcp",
+      "transport": "http",
+      "url": "https://mcp.figma.com/mcp",
+      "auth": "oauth",
+      "fields": [
+        {
+          "key": "ACCESS_TOKEN",
+          "label": "Figma Personal Access Token（可选）",
+          "secret": true,
+          "required": false,
+          "header": "Authorization",
+          "prefix": "Bearer "
+        }
+      ],
+      "logo": "/plugin-icons/figma.svg",
+      "homepage": ""
     }
   ]
 }

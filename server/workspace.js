@@ -1,3 +1,4 @@
+import { permanentlyDeleteConversations } from "./archive.js";
 import { getBots, getConversations, saveConversations, uid, readJson } from "./store.js";
 import { addLog, addMemory, list, save, listMemories } from "./monitor.js";
 import { lockConversation, runChatTurn, unlockConversation } from "./chat-engine.js";
@@ -176,7 +177,7 @@ export function registerWorkspaceRoutes(app) {
   app.get("/api/search", (req, res) => {
     const q = String(req.query.q || "").trim().toLowerCase();
     const botId = String(req.query.botId || "");
-    let convs = getConversations();
+    let convs = getConversations().filter((c) => !c.archivedAt || String(req.query.archived || "") === "1");
     if (botId) convs = convs.filter((c) => c.botId === botId || c.participantBotIds?.includes(botId));
     const results = [];
     for (const c of convs) {
@@ -318,7 +319,7 @@ export function registerWorkspaceRoutes(app) {
   }
 
   app.get("/api/groups", (_req, res) => {
-    res.json(getConversations().filter((c) => c.isGroup).map((c) => ({
+    res.json(getConversations().filter((c) => c.isGroup && !c.archivedAt).map((c) => ({
       ...c, running: groupControllers.has(c.id)
     })).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)));
   });
@@ -347,7 +348,7 @@ export function registerWorkspaceRoutes(app) {
   }));
   app.delete("/api/groups/:id", (req, res) => {
     groupControllers.get(req.params.id)?.abort();
-    saveConversations(getConversations().filter((c) => !(c.id === req.params.id && c.isGroup)));
+    permanentlyDeleteConversations([req.params.id]);
     res.json({ ok: true });
   });
   app.post("/api/groups/:id/stop", (req, res) => {
@@ -387,7 +388,18 @@ export function registerWorkspaceRoutes(app) {
           send("bot_message", { message: result, botId });
         } catch (err) {
           if (controller.signal.aborted) break;
-          send("bot_error", { botId, error: bot.name + "：" + err.message });
+          const message = bot.name + "：" + (err.name === "AbortError" ? "已停止" : err.message);
+          send("bot_error", { botId, error: message });
+          // Persist the failure so it stays visible under the user's message after reload.
+          const convsNow = getConversations();
+          const current = convsNow.find((x) => x.id === id);
+          if (current) {
+            const failure = { id: uid("msg"), role: "assistant", botId, botName: bot.name, content: "", error: message, toolCalls: [], createdAt: new Date().toISOString() };
+            current.messages.push(failure);
+            current.updatedAt = failure.createdAt;
+            saveConversations(convsNow);
+            send("bot_message", { message: failure, botId });
+          }
         }
         if (!getConversations().some((x) => x.id === id)) break;
       }

@@ -1,3 +1,4 @@
+import FloatingLayer from "./FloatingLayer.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Plug, Puzzle, BookOpen, ImagePlus, Video, X } from "lucide-react";
 
@@ -344,7 +345,7 @@ export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textarea
   };
 
   const menu = open ? (
-    <div className="slash-menu" ref={menuRef}>
+    <FloatingLayer anchorRef={textareaRef} open={open} placement="top-start" className="slash-menu" layerRef={menuRef}>
       <div className={"slash-panel slash-main " + (filtering ? "slash-filtered" : "")} role="listbox" aria-label="斜杠菜单">
         {error && <div className="slash-empty" role="alert">{error}</div>}
         {mainItems.map((item, i) => (
@@ -361,7 +362,7 @@ export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textarea
           {!submenuItems.length && <div className="slash-empty">{currentCatalog ? "暂无" + activeGroup.label : "正在加载…"}</div>}
         </div>
       )}
-    </div>
+    </FloatingLayer>
   ) : null;
 
   return { menu, onKeyDown, sync, onChange, removeChip, open };

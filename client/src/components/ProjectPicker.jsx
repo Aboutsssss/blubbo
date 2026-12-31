@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import FloatingLayer from "./FloatingLayer.jsx";
 import { Check, ChevronRight, Folder, FolderOpen, HardDrive, Pencil, Plus, Search, Settings, Trash2, X } from "lucide-react";
 
 async function request(url, method = "GET", body) {
@@ -13,7 +14,7 @@ async function request(url, method = "GET", body) {
   return data;
 }
 
-export default function ProjectPicker({ projects = [], currentProjectId, bots = [], disabled = false, onSelect, onProjectsChanged }) {
+export default function ProjectPicker({ projects = [], currentProjectId, bots = [], disabled = false, onSelect, onProjectsChanged, placement = "top-start" }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("list");
   const [query, setQuery] = useState("");
@@ -25,12 +26,13 @@ export default function ProjectPicker({ projects = [], currentProjectId, bots = 
   const [platform, setPlatform] = useState("");
   const ref = useRef(null);
   const modalRef = useRef(null);
+  const popRef = useRef(null);
   const current = projects.find((p) => p.id === currentProjectId);
 
   useEffect(() => {
     if (!open) return;
     const close = (e) => {
-      if (ref.current?.contains(e.target) || modalRef.current?.contains(e.target)) return;
+      if (ref.current?.contains(e.target) || popRef.current?.contains(e.target) || modalRef.current?.contains(e.target)) return;
       if (mode === "list" || mode === "manage") setOpen(false);
     };
     const esc = (e) => {
@@ -144,7 +146,7 @@ export default function ProjectPicker({ projects = [], currentProjectId, bots = 
         aria-label="选择项目" aria-expanded={open} disabled={disabled || busy} onClick={toggle}>
         <Folder size={15} /><span>{current?.name || "项目"}</span><ChevronRight size={14} />
       </button>
-      {open && <div className="project-popover" role="dialog" aria-label="项目管理菜单">
+      {open && <FloatingLayer anchorRef={ref} open={open} placement={placement} layerRef={popRef} className="project-popover" role="dialog" ariaLabel="项目管理菜单">
         {mode !== "form" ? <>
           <div className="project-popover-head">
             <strong>{mode === "manage" ? "管理项目" : "选择项目"}</strong>
@@ -205,7 +207,7 @@ export default function ProjectPicker({ projects = [], currentProjectId, bots = 
           {error && <div className="project-error" role="alert">{error}{missing && !form.createFolder ? "。可勾选上方选项以创建文件夹。" : ""}</div>}
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "保存中…" : form.id ? "保存修改" : "创建并使用项目"}</button>
         </form>}
-      </div>}
+      </FloatingLayer>}
     </div>
     {browser && createPortal(
       <div className="file-lightbox" ref={modalRef} onClick={() => setBrowser(null)}>

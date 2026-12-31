@@ -1,3 +1,4 @@
+import { applyOAuthHeader } from "./mcp-oauth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -49,7 +50,8 @@ export async function disconnectMcpServer(serverId) {
   connections.delete(serverId);
 }
 
-export async function connectMcpServer(config) {
+export async function connectMcpServer(input) {
+  const config = await applyOAuthHeader(input);
   await disconnectMcpServer(config.id);
 
   const state = {

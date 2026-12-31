@@ -112,6 +112,7 @@ export default function AppearanceSettings() {
   const a = st.appearance || { skin: "default", accent: "", mode: "light", density: "standard", background: { type: "none", blur: 0, overlay: 45, scope: "chat" }, fontSize: 100, uiMode: "advanced" };
   const bg = a.background || {};
   const skins = st.skins || [];
+  const customBackgrounds = Array.isArray(st.customBackgrounds) ? st.customBackgrounds : [];
   const backgrounds = st.backgrounds?.length ? st.backgrounds : [
     { id: "mountains", name: "山峦" }, { id: "forest", name: "森林" }, { id: "sea", name: "海" },
     { id: "mist", name: "晨雾" }, { id: "stars", name: "星空" }, { id: "paper", name: "纸纹" }
@@ -145,6 +146,14 @@ export default function AppearanceSettings() {
     const res = await fetch("/api/appearance/backgrounds", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data, name: file.name }) });
     const out = await res.json();
     if (!res.ok) { setError(out.error || "上传失败"); return; }
+    await loadAppearance();
+  };
+  const removeBg = async (c, i) => {
+    if (!window.confirm("删除上传的背景图片「我的图片 " + (i + 1) + "」？删除后无法恢复。")) return;
+    setError("");
+    const res = await fetch("/api/appearance/backgrounds/" + encodeURIComponent(c.id), { method: "DELETE" });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { setError(out.error || "删除失败"); return; }
     await loadAppearance();
   };
   const removeSkin = async (skin) => {
@@ -192,7 +201,13 @@ export default function AppearanceSettings() {
           {backgrounds.map((b) => <button key={b.id} type="button" role="radio" aria-checked={bg.type === "builtin" && bg.id === b.id} className={"ap-bg-item" + (bg.type === "builtin" && bg.id === b.id ? " active" : "")} onClick={() => commitBg({ type: "builtin", id: b.id })}>
             <img src={"/backgrounds/" + b.id + ".webp"} alt="" /><span>{b.name}</span>
           </button>)}
-          {bg.type === "custom" && <button type="button" role="radio" aria-checked="true" className="ap-bg-item active"><img src={bgThumb(bg)} alt="" /><span>我的图片</span></button>}
+          {customBackgrounds.map((c, i) => <span key={c.id} className="ap-bg-custom-wrap">
+            <button type="button" role="radio" aria-checked={bg.type === "custom" && bg.id === c.id} className={"ap-bg-item" + (bg.type === "custom" && bg.id === c.id ? " active" : "")} onClick={() => commitBg({ type: "custom", id: c.id })}>
+              <img src={"/api/appearance/backgrounds/" + encodeURIComponent(c.id)} alt="" /><span>{"我的图片 " + (i + 1)}</span>
+            </button>
+            <button type="button" className="ap-bg-delete" aria-label={"删除上传的背景图片 " + (i + 1)} title="删除这张图片" onClick={(e) => { e.stopPropagation(); removeBg(c, i); }}>×</button>
+          </span>)}
+          {bg.type === "custom" && bg.id && !customBackgrounds.some((c) => c.id === bg.id) && <button type="button" role="radio" aria-checked="true" className="ap-bg-item active"><img src={bgThumb(bg)} alt="" /><span>我的图片</span></button>}
           <button type="button" className="ap-bg-item ap-bg-upload" onClick={() => bgRef.current?.click()}><span>上传图片</span></button>
           <input ref={bgRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { uploadBg(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
