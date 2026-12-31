@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, File } from "lucide-react";
+import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, File, ListChecks } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
 import FloatingLayer from "./FloatingLayer.jsx";
@@ -524,6 +524,7 @@ export default function ChatView({
               )}
             </div>
             <button type="button" className={"plan-toggle-btn" + (planMode ? " active" : "")} title="计划模式：只读分析并生成执行计划" aria-pressed={planMode} onClick={() => setPlanMode((v) => !v)}>
+              <ListChecks className="forest-plan-icon" size={15} aria-hidden="true" />
               计划模式
             </button>
             <textarea ref={textareaRef} className="composer-textarea" aria-label="发送消息" placeholder={streaming ? "正在工作中…可输入消息点击「排队」或「插话」" : "输入消息，@ 引用文件，/ 使用技能或插件…"}

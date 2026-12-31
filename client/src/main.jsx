@@ -9,6 +9,7 @@ import "./generated-files.css";
 import "./layers.css";
 import "./v103.css";
 import "./forest-skin.css";
+import "./forest-controls.css";
 import { installLayers } from "./layers.js";
 import { installAppearanceListeners } from "./appearance.js";
 
