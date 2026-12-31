@@ -1,6 +1,6 @@
 import FloatingLayer from "./FloatingLayer.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Plug, Puzzle, BookOpen, ImagePlus, Video, X, ScanSearch, FoldVertical } from "lucide-react";
+import { ChevronRight, Plug, Puzzle, BookOpen, ImagePlus, Video, X, ScanSearch, FoldVertical, FileText } from "lucide-react";
 
 const GROUPS = [
   { id: "skills", kind: "skill", label: "技能", Icon: BookOpen },
@@ -13,12 +13,18 @@ const COMMANDS = [
   { id: "image", label: "/image", description: "生成图片", command: "/image", Icon: ImagePlus },
   { id: "video", label: "/video", description: "生成视频", command: "/video", Icon: Video }
 ];
-const TOP = [...GROUPS.map((g) => ({ ...g, group: true })), ...COMMANDS];
+const TEMPLATE_GROUP = { id: "templates", kind: "template", label: "命令模板", Icon: FileText };
+const TOP = [...GROUPS.map((g) => ({ ...g, group: true })), { ...TEMPLATE_GROUP, group: true }, ...COMMANDS];
 const tokenRegex = () => /(^|\s)(\/(?:skill|plugin|mcp):[^\s]+)/g;
 
 function flatten(catalog) {
   if (!catalog) return [];
   const out = [];
+  for (const t of catalog.templates || []) out.push({
+    id: "template:" + t.name, category: "template", name: "/" + t.name, label: "/" + t.name,
+    description: (t.description || "命令模板") + (t.source === "project" ? "（项目）" : ""),
+    command: "/" + t.name, enabled: true, groupName: "", Icon: FileText
+  });
   for (const s of catalog.skills || []) out.push({ ...s, category: "skill", groupName: "" });
   for (const key of ["plugins", "mcp"]) {
     for (const p of catalog[key] || []) {
@@ -67,7 +73,7 @@ export function renderSlashMessage(text) {
   return parts;
 }
 
-export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textareaRef, resetKey }) {
+export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textareaRef, resetKey, conversationId = "", projectId = "" }) {
   const [cursor, setCursor] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [catalog, setCatalog] = useState(null);
@@ -113,15 +119,19 @@ export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textarea
     if (!open || !botId) return;
     let cancelled = false;
     setError("");
-    fetch("/api/slash-commands?botId=" + encodeURIComponent(botId))
-      .then(async (r) => {
+    const params = new URLSearchParams({ conversationId, projectId });
+    const templateRequest = fetch("/api/command-templates?" + params.toString())
+      .then(r => r.ok ? r.json() : { available: [] })
+      .then(d => d.available || []).catch(() => []);
+    Promise.all([fetch("/api/slash-commands?botId=" + encodeURIComponent(botId)), templateRequest])
+      .then(async ([r, templates]) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || "加载失败");
-        if (!cancelled) setCatalog({ ...data, botId });
+        if (!cancelled) setCatalog({ ...data, botId, templates });
       })
       .catch((e) => { if (!cancelled) setError(e.message || "加载失败"); });
     return () => { cancelled = true; };
-  }, [open, botId, trigger?.start]);
+  }, [open, botId, trigger?.start, conversationId, projectId]);
 
   useEffect(() => {
     if (!open) return;
@@ -153,7 +163,8 @@ export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textarea
       return hay.includes(query);
     }).sort((a, b) => Number(Boolean(b.enabled)) - Number(Boolean(a.enabled)));
     const commands = COMMANDS.filter((c) => c.id.includes(query) || c.description.includes(query));
-    return [...items, ...commands];
+    const templates = items.filter((it) => it.category === "template");
+    return [...templates, ...items.filter((it) => it.category !== "template"), ...commands];
   }, [all, filtering, query]);
 
   const mainItems = filtering ? filtered : TOP;
@@ -188,7 +199,7 @@ export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textarea
       if (!res.ok) throw new Error(data.error || "启用失败");
       onBotSaved?.(data);
       const refreshed = await fetch("/api/slash-commands?botId=" + encodeURIComponent(botId)).then((r) => r.json());
-      setCatalog({ ...refreshed, botId });
+      setCatalog((previous) => ({ ...refreshed, botId, templates: previous?.templates || [] }));
     } catch (e) {
       setError(e.message || "启用失败");
     }
@@ -352,7 +363,7 @@ export function useSlashMenu({ input, setInput, botId, bot, onBotSaved, textarea
         {error && <div className="slash-empty" role="alert">{error}</div>}
         {mainItems.map((item, i) => (
           <React.Fragment key={i}>
-            {!filtering && i === GROUPS.length && <div className="slash-separator" />}
+            {!filtering && i === GROUPS.length + 1 && <div className="slash-separator" />}
             {renderItem(item, i, active === i)}
           </React.Fragment>
         ))}

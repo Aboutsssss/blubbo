@@ -308,7 +308,8 @@ try {
     await setText("/");
     await page.locator(".slash-menu").waitFor();
     const top = await page.locator(".slash-main .slash-item").allInnerTexts();
-    assert.equal(top.length, 7);
+    assert.equal(top.length, 8);
+    assert.ok(top.some((t) => t.includes("命令模板")));
     assert.match(top[0], /技能/); assert.match(top[1], /插件/); assert.match(top[2], /MCP/);
     for (const command of ["/image", "/video", "/review", "/compact"]) assert.ok(top.slice(3).some((t) => t.split("\n")[0].includes(command)), command);
     if (shots) await page.screenshot({ path: path.join(shots, "83-slash-menu.png") });
@@ -348,6 +349,24 @@ try {
     await setText("/image");
     await page.locator(".slash-main .slash-item").filter({ hasText: "/image" }).click();
     assert.equal(await input.inputValue(), "/image ");
+
+    await setText("/explain");
+    await page.locator(".slash-main .slash-item").filter({ hasText: "/explain" }).waitFor();
+    if (process.env.BLUBBO_TEMPLATE_SCREENSHOTS) {
+      fs.mkdirSync(process.env.BLUBBO_TEMPLATE_SCREENSHOTS, { recursive: true });
+      await page.screenshot({ path: path.join(process.env.BLUBBO_TEMPLATE_SCREENSHOTS, "01-template-menu.png") });
+    }
+    await page.locator(".slash-main .slash-item").filter({ hasText: "/explain" }).first().click();
+    assert.equal(await input.inputValue(), "/explain ");
+    if (process.env.BLUBBO_TEMPLATE_SCREENSHOTS) {
+      await setText("");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "打开设置" }).click();
+      await page.getByRole("button", { name: "命令模板", exact: true }).click();
+      await page.locator(".command-template").first().waitFor();
+      await page.screenshot({ path: path.join(process.env.BLUBBO_TEMPLATE_SCREENSHOTS, "02-template-settings.png") });
+      await page.getByRole("button", { name: "关闭设置" }).click();
+    }
 
     await setText("/get_current_time");
     await page.locator(".slash-main .slash-item").filter({ hasText: "get_current_time" }).waitFor();

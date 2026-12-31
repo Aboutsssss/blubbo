@@ -1,5 +1,6 @@
 import IsolationSettings from "./IsolationSettings.jsx";
 import ProjectInstructionsSettings from "./ProjectInstructionsSettings.jsx";
+import CommandTemplatesSettings from "./CommandTemplatesSettings.jsx";
 import { UpdateSettings } from "./Updates.jsx";
 import RecycleBin from "./RecycleBin.jsx";
 import ImportFolderPicker from "./ImportFolderPicker.jsx";
@@ -35,6 +36,7 @@ const GROUPS = [
     ["coding-agents", "编程智能体"],
     ["code-review", "代码审查"],
     ["context", "上下文压缩"],
+    ["command-templates", "命令模板"],
     ["memory", "记忆"],
     ["plugins", "插件"],
     ["channels", "频道"],
@@ -108,6 +110,7 @@ export default function SettingsHub(props) {
             {tab === "code-review" && <CodeReviewSettings />}
             {tab === "context" && <><ContextSettings /><ProjectInstructionsSettings /></>}
             {tab === "costs" && <CostSettings />}
+            {tab === "command-templates" && <CommandTemplatesSettings />}
             {tab === "models" ? null : null}
           </div>
         )}

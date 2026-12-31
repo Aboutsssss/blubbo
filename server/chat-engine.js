@@ -15,6 +15,7 @@ import { createTurnCheckpoint } from "./file-history.js";
 import { resolveMentions } from "./mentions.js";
 import { registerCodingAgentTools, codingAgentsPrompt } from "./coding-agents.js";
 import { projectInstructionsPrompt } from "./project-instructions.js";
+import { expandCommandTemplate } from "./command-templates.js";
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
@@ -138,6 +139,9 @@ async function executeChatTurn({
     model = models.find((m) => m.id === bot.defaultModelId && modelTypeOf(m) === "chat") || models.find((m) => modelTypeOf(m) === "chat") || model;
   }
 
+  const expandedTemplate = expandCommandTemplate(conv, userText);
+  const effectiveUserText = expandedTemplate ? expandedTemplate.content : String(userText || "");
+
   const incomingImages = Array.isArray(images) ? images : [];
   const incomingFiles = Array.isArray(attachments) ? attachments : [];
   const allIncoming = [...incomingImages, ...incomingFiles];
@@ -196,7 +200,8 @@ async function executeChatTurn({
   const userMsg = {
     id: uid("msg"),
     role: "user",
-    content: String(userText || ""),
+    content: effectiveUserText,
+    ...(expandedTemplate ? { originalCommand: String(userText || "") } : {}),
     images: turnImages.map((img) => ({
       name: img.name || "image.png",
       mimeType: img.mimeType || "image/png",
@@ -558,7 +563,8 @@ async function executeChatTurn({
     systemPrompt += "\n" + extraSystemPrompt;
   }
 
-  const slashCommands = await resolveSlashCommands(bot, userText);
+  const slashCommands = await resolveSlashCommands(bot, effectiveUserText);
+  if (group && expandedTemplate) systemPrompt += "\n\n用户使用了命令模板 /" + expandedTemplate.name + "：\n" + expandedTemplate.content;
   if (conv.isPetBuilder) {
     const petSkill = getSkill("pet-builder");
     systemPrompt += "\n\n当前对话用于创建桌宠。请严格按照 pet-builder 技能执行，依次调用 analyse_character、generate_pet_strip、process_pet、save_pet。\n" + (petSkill?.instructions || "");

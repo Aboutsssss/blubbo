@@ -123,7 +123,9 @@ export default function ChatView({
   const textareaRef = useRef(null);
   const slash = useSlashMenu({
     input, setInput, botId: bot?.id, bot, onBotSaved, textareaRef,
-    resetKey: conversation?.id || "new"
+    resetKey: conversation?.id || "new",
+    conversationId: conversation?.id || "",
+    projectId: conversation?.projectId || currentProjectId || ""
   });
 
   useEffect(() => {
