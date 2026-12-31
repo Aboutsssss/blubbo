@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Search, RefreshCw, Play } from "lucide-react";
+import { conversationMenu, requestDeleteConversation, onConversationDeleted } from "../ConversationActions.jsx";
+import { Plus, Search, RefreshCw, Play, Trash2 } from "lucide-react";
 import { req, useResource, useAction, Header, Empty, ErrorBox, BotSelect, fmt } from "./common.jsx";
 
 export function SearchPage({ bots, onOpenConversation }) {
@@ -11,6 +12,12 @@ export function SearchPage({ bots, onOpenConversation }) {
     return () => clearTimeout(t);
   }, [query]);
   const resource = useResource("/search?q=" + encodeURIComponent(debounced) + "&botId=" + encodeURIComponent(botId));
+  const reloadSearch = resource.reload;
+  const setSearchData = resource.setData;
+  useEffect(() => onConversationDeleted(({ id }) => {
+    setSearchData((prev) => prev.filter((item) => item.id !== id));
+    reloadSearch();
+  }), [reloadSearch, setSearchData]);
   return <>
     <Header title="搜索" description="搜索单人对话和群聊的标题及消息内容。" />
     <div className="ws-toolbar">
@@ -21,11 +28,15 @@ export function SearchPage({ bots, onOpenConversation }) {
     <div className="ws-muted">共 {resource.data.length} 个结果</div>
     {!resource.data.length && <Empty>没有找到匹配的对话</Empty>}
     <div className="ws-list">
-      {resource.data.map((r) => <button className="card ws-result" key={r.id} onClick={() => onOpenConversation(r.id, r.isGroup)}>
+      {resource.data.map((r) => <div className="card ws-result-card" key={r.id} data-conversation-id={r.id} onContextMenu={conversationMenu(r)}>
+        <button type="button" className="ws-result ws-result-open" onClick={() => onOpenConversation(r.id, r.isGroup)}>
         <div className="ws-between"><strong>{r.title}</strong><span className="ws-muted">{fmt(r.updatedAt)}</span></div>
         <div className="ws-snippet">{r.snippet || "暂无消息"}</div>
         <div className="ws-actions"><span className="badge">{r.isGroup ? "群聊" : (bots.find((b) => b.id === r.botId)?.name || "已删除的智能体")}</span><span className="ws-muted">{r.messageCount} 条消息{query && r.matchCount ? " · " + r.matchCount + " 条匹配" : ""}</span></div>
-      </button>)}
+      </button>
+        <button type="button" className="icon-btn danger ws-result-delete" title="删除对话" aria-label={"删除对话 " + (r.title || "新对话")}
+          onClick={(ev) => { ev.stopPropagation(); requestDeleteConversation(r); }}><Trash2 size={16} /></button>
+      </div>)}
     </div>
   </>;
 }
@@ -89,6 +100,10 @@ function scheduleText(s) {
 export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest }) {
   const r = useResource("/tasks", [], 2500);
   const status = useResource("/workspace/status", {}, 0);
+  const setTasks = r.setData;
+  useEffect(() => onConversationDeleted(({ id }) => {
+    setTasks((prev) => prev.map((t) => t.lastConversationId === id ? { ...t, lastConversationId: null } : t));
+  }), [setTasks]);
   const a = useAction(r.reload);
   const blank = () => ({
     title: "", type: "todo", notes: "", dueDate: "",
@@ -181,7 +196,7 @@ export function TasksPage({ bots, activeBotId, onOpenConversation, createRequest
       {t.lastError && <div className="ws-error ws-mt">{t.lastError}</div>}
       <div className="ws-actions end ws-mt">
         {t.type === "prompt" && <>
-          {t.lastConversationId && <button className="btn btn-sm" onClick={() => onOpenConversation(t.lastConversationId)}>查看对话</button>}
+          {t.lastConversationId && <button className="btn btn-sm" onContextMenu={conversationMenu({ id: t.lastConversationId, title: t.title || t.name })} onClick={() => onOpenConversation(t.lastConversationId)}>查看对话</button>}
           {t.schedule?.type !== "none" && !(t.schedule?.type === "once" && !t.nextRunAt) && <button className="btn btn-sm" onClick={() => a.run(() => req("/tasks/" + t.id, "PUT", { enabled: !t.enabled }))}>{t.enabled ? "暂停" : "恢复"}</button>}
           <button className="btn btn-sm" disabled={t.lastStatus === "running"} onClick={() => a.run(() => req("/tasks/" + t.id + "/run", "POST"))}><Play size={12} />立即执行</button>
         </>}

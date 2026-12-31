@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { marked } from "marked";
 import { Plus, Send, Square, Pencil, Trash2 } from "lucide-react";
 import BotAvatar from "../BotAvatar.jsx";
+import { conversationMenu, requestDeleteConversation, onConversationDeleted } from "../ConversationActions.jsx";
 import { req, useResource, Header, Empty, ErrorBox } from "./common.jsx";
 
 export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGroupChange }) {
@@ -14,9 +15,21 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
   const abort = useRef(null);
   const end = useRef(null);
   const group = r.data.find((g) => g.id === selected) || null;
+  const selectedGroupRef = useRef(selected);
+  selectedGroupRef.current = selected;
+  const reloadGroups = r.reload;
+  const setGroups = r.setData;
+  useEffect(() => onConversationDeleted(({ id }) => {
+    if (selectedGroupRef.current === id) {
+      setSelected(null);
+      setError("");
+    }
+    setGroups((prev) => prev.filter((item) => item.id !== id));
+    reloadGroups();
+  }), [reloadGroups, setGroups]);
 
   useEffect(() => {
-    if (!selected && r.data.length) setSelected(initialGroupId || r.data[0].id);
+    if (!selected && r.data.length) setSelected(r.data.find((g) => g.id === initialGroupId)?.id || r.data[0].id);
   }, [r.data, selected, initialGroupId]);
 
   useEffect(() => {
@@ -116,12 +129,8 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
   }
 
   async function remove() {
-    if (!group || !confirm("确定删除群聊「" + group.title + "」？")) return;
-    try {
-      await req("/groups/" + group.id, "DELETE");
-      setSelected(null);
-      await r.reload();
-    } catch(err) { setError(err.message); }
+    if (!group) return;
+    await requestDeleteConversation({ ...group, isGroup: true });
   }
 
   const running = Boolean(live || group?.running);
@@ -146,13 +155,13 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
     <div className="group-layout">
       <div className="group-list">
         {!r.data.length && <div className="ws-muted" style={{padding:12}}>暂无群聊</div>}
-        {r.data.map(g=><button key={g.id} disabled={Boolean(live && live.groupId!==g.id)} className={"group-list-item "+(selected===g.id?"active":"")} onClick={()=>{setSelected(g.id);setError("");}}>
+        {r.data.map(g=><button key={g.id} onContextMenu={conversationMenu({ ...g, isGroup: true })} disabled={Boolean(live && live.groupId!==g.id)} className={"group-list-item "+(selected===g.id?"active":"")} onClick={()=>{setSelected(g.id);setError("");}}>
           <strong>{g.title}</strong><span className="ws-muted">{g.participantBotIds.length} 个智能体 · {g.messages.length} 条消息</span>
         </button>)}
       </div>
       <div className="group-chat card">
         {!group ? <Empty>创建一个群聊，邀请多个智能体一起讨论。</Empty> : <>
-          <div className="group-chat-header">
+          <div className="group-chat-header" onContextMenu={conversationMenu({ ...group, isGroup: true })}>
             <div><strong>{group.title}</strong><div className="ws-actions ws-mt">{group.participantBotIds.map(id=>{
               const b=bots.find(x=>x.id===id);
               return b?<span className="ws-check" key={id}><BotAvatar bot={b} size={20}/><span className="ws-muted">{b.name}</span></span>:null;

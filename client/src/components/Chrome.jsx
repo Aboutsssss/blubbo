@@ -1,4 +1,5 @@
 import { UserAvatar } from "./BotAvatar.jsx";
+import { conversationMenu } from "./ConversationActions.jsx";
 import { ProfileAvatarUpload } from "./AvatarUpload.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -94,7 +95,7 @@ export function AppHeader({
       {menu==="session" && <div className="header-popover session-menu">
         <button onClick={()=>{setMenu(null);onNewConv();}}><Plus size={14}/>新建对话</button>
         <div className="popover-label">最近对话</div>
-        {conversations.slice(0,12).map(c=><button key={c.id} className={conversation?.id===c.id&&view==="chat"?"selected":""} onClick={()=>{setMenu(null);onSelectConv(c.id);}}><MessageSquare size={13}/><span>{c.title}</span></button>)}
+        {conversations.slice(0,12).map(c=><button key={c.id} onContextMenu={conversationMenu(c)} className={conversation?.id===c.id&&view==="chat"?"selected":""} onClick={()=>{setMenu(null);onSelectConv(c.id);}}><MessageSquare size={13}/><span>{c.title}</span></button>)}
       </div>}
     </div>
     <div className="app-header-right">

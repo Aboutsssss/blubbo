@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import ConversationActions, { conversationMenu } from "./components/ConversationActions.jsx";
 import { api, sendChatMessage } from "./api.js";
 import Sidebar from "./components/Sidebar.jsx";
 import ChatView from "./components/ChatView.jsx";
@@ -54,6 +55,7 @@ export default function App() {
   const soundRef = useRef(sound);
   const [localName, setLocalName] = useState(() => localStorage.getItem("agent-studio-user") || "本地用户");
   const selectionRef = useRef(0);
+  const deletedConversations = useRef(new Set());
   const [folders, setFolders] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [skills, setSkills] = useState([]);
@@ -217,6 +219,7 @@ export default function App() {
     setView("chat");
     try {
       const full = await api.getConversation(convId);
+      if (deletedConversations.current.has(convId)) return;
       setActiveConv(full);
       if (full.botId) setActiveBotId(full.botId);
       if (full.modelId) setSelectedModelId(full.modelId);
@@ -588,6 +591,39 @@ export default function App() {
     handleSelectConv(id);
   };
 
+  const deleteConversationById = async (target) => {
+    const id = target.id;
+    const known = conversations.find((c) => c.id === id);
+    const isGroup = Boolean(target.isGroup || known?.isGroup || (activeConv?.id === id && activeConv.isGroup));
+    const isActive = activeConvId === id || activeConv?.id === id;
+    if (isActive && streaming) throw new Error("请先停止当前回复，再删除这个对话");
+    if (isGroup) {
+      const res = await fetch("/api/groups/" + encodeURIComponent(id), { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "请求失败 (" + res.status + ")");
+    } else {
+      await api.deleteConversation(id);
+    }
+    deletedConversations.current.add(id);
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    setBotPreviews((prev) => Object.fromEntries(Object.entries(prev || {}).filter(([, p]) => p?.conversationId !== id)));
+    if (petSyncRef.current.active === id) {
+      selectionRef.current++;
+      petSyncRef.current.active = null;
+      setActiveConvId(null);
+      setActiveConv(null);
+      setDetailsOpen(false);
+    }
+    setActiveConv((prev) => prev?.id === id ? null : prev);
+    setActiveConvId((prev) => prev === id ? null : prev);
+    if (groupId === id) {
+      setGroupId(null);
+      setHeaderGroup(null);
+    }
+    showToast("对话已删除");
+    try { setConversations(await api.listConversations(searchQuery)); } catch {}
+  };
+
   const refreshConversations = async () => {
     try { setConversations(await api.listConversations(searchQuery)); } catch {}
   };
@@ -690,11 +726,7 @@ export default function App() {
           if (activeConv?.id === id) setActiveConv((p) => ({ ...p, title }));
           setConversations(await api.listConversations(searchQuery));
         }}
-        onDeleteConv={async (id) => {
-          await api.deleteConversation(id);
-          if (activeConvId === id) { setActiveConvId(null); setActiveConv(null); }
-          setConversations(await api.listConversations(searchQuery));
-        }}
+        onDeleteConv={(id) => deleteConversationById({ id })}
         onMoveConv={async (id, folderId) => {
           await api.updateConversation(id, { folderId });
           setConversations(await api.listConversations(searchQuery));
@@ -854,7 +886,7 @@ export default function App() {
       {detailsOpen && <aside className="details-panel" aria-label="详情面板">
         <div className="ws-between"><strong>当前详情</strong><button className="icon-btn" onClick={() => setDetailsOpen(false)} aria-label="关闭详情面板"><PanelRightClose size={16}/></button></div>
         <div className="details-bot"><BotAvatar bot={activeBot} size={56} primary={activeBot?.id === primaryBotId}/><strong>{activeBot?.name}</strong><p className="ws-muted">{activeBot?.description}</p></div>
-        <div className="details-section"><span className="ws-muted">当前对话</span><div>{activeConv?.title || "新对话"}</div><span className="ws-muted">{activeConv?.messages?.length || 0} 条消息</span></div>
+        <div className="details-section" onContextMenu={conversationMenu(activeConv)}><span className="ws-muted">当前对话</span><div>{activeConv?.title || "新对话"}</div><span className="ws-muted">{activeConv?.messages?.length || 0} 条消息</span></div>
         <div className="details-section"><span className="ws-muted">当前模型</span>
           <select className="select-input" value={currentModel?.id || ""} onChange={async (e) => {
             const mid=e.target.value; setSelectedModelId(mid);
@@ -898,7 +930,7 @@ export default function App() {
               onSaveName={(name) => { const value = (name || "").trim() || "本地用户"; setLocalName(value); localStorage.setItem("agent-studio-user", value); }}
               activeBotId={activeBot?.id}
               onBotSaved={(updated) => setBots((prev) => prev.map((b) => b.id === updated.id ? { ...b, ...updated } : b))}
-              onOpenConversation={(id) => { setSettingsOpen(false); refreshConversations().catch(() => {}); openSearchResult(id); }}
+              onOpenConversation={(id, isGroup) => { setSettingsOpen(false); refreshConversations().catch(() => {}); openSearchResult(id, isGroup); }}
             />
     
           </div>
@@ -931,6 +963,7 @@ export default function App() {
           }
         }}
       />
+      <ConversationActions onDelete={deleteConversationById} onError={showToast} />
       {toast && <div className="toast">{toast}</div>}
     </div>
       <StatusBar model={currentModel} streaming={streaming} onNavigate={navigate} />

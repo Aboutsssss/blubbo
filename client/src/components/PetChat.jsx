@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { conversationMenu, onConversationDeleted } from "./ConversationActions.jsx";
 
 async function json(url, options) {
   const res = await fetch(url, options);
@@ -22,11 +23,14 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
   const changedRef = useRef(onChanged);
   changedRef.current = onChanged;
   const mounted = useRef(true);
+  const deletionVersion = useRef(0);
+  const deletedIds = useRef(new Set());
 
   const load = useCallback(async () => {
     try {
+      const version = deletionVersion.current;
       const data = await json("/api/pet/conversation");
-      if (!mounted.current) return null;
+      if (!mounted.current || version !== deletionVersion.current) return null;
       if (!busyRef.current) {
         convRef.current = data.conversation;
         setConv(data.conversation);
@@ -42,6 +46,18 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => onConversationDeleted(({ id }) => {
+    deletedIds.current.add(id);
+    if (convRef.current?.id !== id) return;
+    deletionVersion.current++;
+    convRef.current = null;
+    setConv(null);
+    setError("");
+    closeRef.current?.();
+  }), []);
 
   useEffect(() => {
     if (!visible) return;
@@ -167,14 +183,14 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
 
   return (
     <div className="pet-chat">
-      <div className="pet-chat-head">
+      <div className="pet-chat-head" onContextMenu={conversationMenu(conv)}>
         <div><strong>{bot?.name || "Blubbo"}</strong><span>桌宠对话</span></div>
         <div className="pet-chat-head-actions">
           <button type="button" className="pet-open-full" onClick={openFull}>打开完整对话</button>
           <button type="button" className="pet-close" aria-label="关闭桌宠对话" onClick={onClose}>×</button>
         </div>
       </div>
-      <div className="pet-chat-history" ref={listRef} aria-live="polite">
+      <div className="pet-chat-history" onContextMenu={conversationMenu(conv)} ref={listRef} aria-live="polite">
         {!messages.length && stream === null && <div className="pet-chat-empty">{conv ? "和 " + (bot?.name || "Blubbo") + " 说点什么吧。" : "正在加载对话…"}</div>}
         {messages.map((m) => (
           <div key={m.id} className={"pet-msg " + (m.role === "user" ? "from-user" : "from-bot")}>

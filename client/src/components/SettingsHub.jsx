@@ -121,7 +121,7 @@ function Row({ label, hint, children }) {
 function ProfileCard({ localName, onSaveName }) {
   const [name, setName] = useState(localName || "本地用户");
   return <Card title="个人资料">
-    <Row label="个人头像" hint="上传后自动保存，显示在聊天消息中。">
+    <Row label="个人头像" hint="上传后自动保存，显示在侧边栏和顶部栏。">
       <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
         <UserAvatar size={48} />
         <ProfileAvatarUpload />

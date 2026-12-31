@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { conversationMenu } from "./ConversationActions.jsx";
 import { Check, ChevronDown, MessageSquare, Pencil, Plus, Search, Settings, Star, Trash2 } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
 
@@ -141,7 +142,7 @@ export default function BotHeaderPill({
           {showRecent && <div className="bot-header-recent">
             <button type="button" onClick={() => { setOpen(false); onNewConv(); }}><Plus size={14} />新建对话</button>
             {conversations.slice(0, 12).map((c) => (
-              <button type="button" key={c.id} className={!groupMode && c.id === conversation?.id ? "selected" : ""}
+              <button type="button" key={c.id} onContextMenu={conversationMenu(c)} className={!groupMode && c.id === conversation?.id ? "selected" : ""}
                 onClick={() => { setOpen(false); onSelectConv(c.id); }}>
                 <MessageSquare size={13} /><span>{c.title}</span>
               </button>

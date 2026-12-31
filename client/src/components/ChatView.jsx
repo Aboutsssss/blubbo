@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, File } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
-import { UserAvatar } from "./BotAvatar.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
 import { useSlashMenu, SlashChips, renderSlashMessage } from "./SlashMenu.jsx";
 import { SkinCommandMenu, parseSkinCommand } from "./SkinCommandMenu.jsx";
@@ -316,9 +315,9 @@ export default function ChatView({
           <>
             {messages.map((msg) => (
               <div key={msg.id} className={`msg-row ${msg.role}`}>
-                <div className={"msg-avatar" + (msg.role === "user" ? "" : " msg-avatar-bot")}>
-                  {msg.role === "user" ? <UserAvatar size={34} /> : <BotAvatar bot={bots?.find(b => b.id === msg.botId) || bot} size={34} />}
-                </div>
+                {msg.role !== "user" && <div className="msg-avatar msg-avatar-bot">
+                  <BotAvatar bot={bots?.find(b => b.id === msg.botId) || bot} size={34} />
+                </div>}
                 <div className="msg-body">
                   {msg.role === "assistant" && Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0 && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

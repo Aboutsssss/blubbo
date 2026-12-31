@@ -1,3 +1,4 @@
+import { readJson, writeJson } from "./store.js";
 import { registerPluginMarketRoutes } from "./plugin-market.js";
 import { registerWebSearchSettingsRoutes } from "./web-search-settings.js";
 import express from "express";
@@ -446,6 +447,12 @@ app.delete("/api/conversations/:id", (req, res) => {
   const next = convs.filter((c) => c.id !== req.params.id);
   if (next.length === convs.length) return res.status(404).json({ error: "对话不存在" });
   saveConversations(next);
+  if (fs.existsSync(path.join(DATA_DIR, "tasks.json"))) {
+    const tasks = readJson("tasks.json", []);
+    if (tasks.some((t) => t.lastConversationId === req.params.id)) {
+      writeJson("tasks.json", tasks.map((t) => t.lastConversationId === req.params.id ? { ...t, lastConversationId: null } : t));
+    }
+  }
   res.json({ ok: true });
 });
 

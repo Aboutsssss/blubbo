@@ -1,5 +1,6 @@
 import { UserAvatar } from "./BotAvatar.jsx";
 import React, { useState } from "react";
+import { conversationMenu, requestDeleteConversation } from "./ConversationActions.jsx";
 import BotAvatar from "./BotAvatar.jsx";
 import BotPanel from "./BotPanel.jsx";
 import {
@@ -105,6 +106,8 @@ export default function Sidebar({
       <div
         key={conv.id}
         className={`conv-item ${activeConvId === conv.id ? "active" : ""}`}
+        data-conversation-id={conv.id}
+        onContextMenu={conversationMenu(conv)}
         draggable
         onDragStart={(e) => handleDragStart(e, conv.id)}
         onClick={() => {
@@ -141,7 +144,7 @@ export default function Sidebar({
             style={{ width: 22, height: 22 }}
             title="删除对话"
             onClick={() => {
-              if (window.confirm(`确定删除对话「${conv.title}」吗？`)) onDeleteConv(conv.id);
+              requestDeleteConversation(conv);
             }}
           >
             <Trash2 size={13} />
