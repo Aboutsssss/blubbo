@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, File, ListChecks } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
+import { openReview } from "../reviewEvents.js";
 import ProjectPicker from "./ProjectPicker.jsx";
 import FloatingLayer from "./FloatingLayer.jsx";
 import { useSlashMenu, SlashChips, renderSlashMessage } from "./SlashMenu.jsx";
@@ -194,6 +195,22 @@ export default function ChatView({
 
   const handleSend = (queueMode = null) => {
     const text = input.trim();
+    const reviewCommand = /^\/review(?:\s+([\s\S]*))?$/i.exec(text);
+    if (reviewCommand) {
+      const arg = (reviewCommand[1] || "").trim();
+      const conversationScope = ["conversation", "对话", "本次对话"].includes(arg);
+      openReview({
+        conversationId: conversation?.id || undefined,
+        projectId: !conversation && currentProjectId ? currentProjectId : undefined,
+        botId: bot?.id || undefined,
+        modelId: currentModel?.id || undefined,
+        scope: { type: conversationScope ? "conversation" : "uncommitted" },
+        instructions: conversationScope ? "" : arg,
+        commandArg: conversationScope ? "" : arg
+      });
+      setInput("");
+      return;
+    }
     if (parseSkinCommand(text)) return;
     if (!text && images.length === 0 && docs.length === 0 && mentions.length === 0) return;
     if (streaming) {

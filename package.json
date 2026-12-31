@@ -12,6 +12,7 @@
     "test:dialogs": "node dev/nested-dialogs-test.js",
     "test:activity": "node dev/activity-test.js",
     "test:e2e": "node dev/e2e-test.js",
+    "test:review": "node dev/code-review-test.mjs",
     "test:workspace": "node dev/workspace-test.js"
   },
   "dependencies": {

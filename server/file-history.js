@@ -296,6 +296,19 @@ export function createTurnCheckpoint({ conv, workspacePath = "" }) {
   return { id, captureBefore, captureAfter, prepareCommand, finishCommand, commit, count: () => records.size };
 }
 
+export function getCheckpointContents(convId, cpId) {
+  const cp = listCheckpoints(convId).find((c) => c.id === cpId);
+  if (!cp) return null;
+  return {
+    ...cp,
+    files: (cp.files || []).map((file) => ({
+      ...file,
+      before: file.beforeMissing ? null : readBlob(convId, file.beforeBlob),
+      after: file.afterMissing ? null : readBlob(convId, file.afterBlob)
+    }))
+  };
+}
+
 export async function getCheckpointDiff(convId, cpId) {
   const cp = listCheckpoints(convId).find((c) => c.id === cpId);
   if (!cp) return null;

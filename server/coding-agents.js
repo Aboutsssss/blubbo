@@ -1,3 +1,4 @@
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, execFile } from "node:child_process";
@@ -298,7 +299,23 @@ function preparePiEnv(agentCfg, baseEnv) {
   return { env, args };
 }
 
-export async function runCodingAgent({ agentId, task, cwd, signal, onProgress }) {
+function probeCodexReview(bin) {
+  return new Promise((resolve) => {
+    const exe = bin.viaNode ? process.execPath : bin.path;
+    const args = [...(bin.viaNode ? [bin.path] : []), "review", "--help"];
+    execFile(exe, args, { timeout: 8000, windowsHide: true, encoding: "utf8", env: commandEnv(), shell: process.platform === "win32" && /\.cmd$/i.test(exe) }, (err, stdout, stderr) => {
+      const text = String(stdout || "") + "\n" + String(stderr || "");
+      resolve(!err && /--uncommitted/.test(text) && /--commit/.test(text));
+    });
+  });
+}
+
+export async function getCodexReviewSupport() {
+  const bin = resolveAgentBinary("codex");
+  return bin ? probeCodexReview(bin) : false;
+}
+
+export async function runCodingAgent({ agentId, task, cwd, signal, onProgress, review = false }) {
   const cfgAll = getCodingAgentsConfig();
   const agentCfg = cfgAll[agentId];
   if (!agentCfg || !agentCfg.enabled) throw new Error("编程智能体 " + agentId + " 未启用，请在 设置 → 编程智能体 中开启。");
@@ -310,10 +327,36 @@ export async function runCodingAgent({ agentId, task, cwd, signal, onProgress })
   let args = bin.viaNode ? [bin.path] : [];
   let env = baseEnv;
 
-  if (agentId === "codex") {
+  let reviewTemp = null;
+  let reviewStdin = false;
+  if (review && agentId === "codex") {
+    const prep = prepareCodexEnv(agentCfg, baseEnv);
+    env = prep.env;
+    const nativeReview = await probeCodexReview(bin);
+    const cfgArgs = [...prep.args];
+    for (let i = 0; i + 1 < cfgArgs.length; i++) {
+      if (cfgArgs[i] === "-m") {
+        cfgArgs[i] = "-c";
+        cfgArgs[i + 1] = "model=" + JSON.stringify(cfgArgs[i + 1]);
+      }
+    }
+    const readonly = ["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"'];
+    // Codex preset review scopes cannot be combined with a custom prompt.
+    // Supply the exact selected scope, including non-git and file scopes, through stdin.
+    if (nativeReview) args.push("review", ...readonly, ...cfgArgs, "-");
+    else args.push("exec", "--json", "--skip-git-repo-check", "-C", cwd, "-s", "read-only", ...cfgArgs, "-");
+    reviewStdin = true;
+  } else if (agentId === "codex") {
     const prep = prepareCodexEnv(agentCfg, baseEnv);
     env = prep.env;
     args.push("exec", "--json", "--skip-git-repo-check", "-C", cwd, "-s", agentCfg.sandbox || "workspace-write", ...prep.args, task);
+  } else if (agentId === "pi" && review) {
+    const prep = preparePiEnv(agentCfg, baseEnv);
+    env = prep.env;
+    reviewTemp = fs.mkdtempSync(path.join(os.tmpdir(), "blubbo-review-"));
+    const promptFile = path.join(reviewTemp, "review.txt");
+    fs.writeFileSync(promptFile, task, { mode: 0o600 });
+    args.push("--print", "--mode", "json", "--no-session", "--tools", "read,grep,find,ls", ...prep.args, "@" + promptFile, "Complete the read-only review described in the attached file.");
   } else if (agentId === "pi") {
     const prep = preparePiEnv(agentCfg, baseEnv);
     env = prep.env;
@@ -327,7 +370,7 @@ export async function runCodingAgent({ agentId, task, cwd, signal, onProgress })
     const child = spawn(exe, args, {
       cwd, env, windowsHide: true,
       shell: process.platform === "win32" && /\.cmd$/i.test(exe),
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: [reviewStdin ? "pipe" : "ignore", "pipe", "pipe"]
     });
 
     let rawOut = "";
@@ -371,9 +414,16 @@ export async function runCodingAgent({ agentId, task, cwd, signal, onProgress })
       }
     };
 
+    if (reviewStdin) {
+      child.stdin.on("error", () => {});
+      child.stdin.end(task);
+    }
+    const cleanupReview = () => {
+      if (reviewTemp) { try { fs.rmSync(reviewTemp, { recursive: true, force: true }); } catch {} reviewTemp = null; }
+    };
     child.stdout?.on("data", (d) => {
       const s = d.toString("utf8");
-      if (rawOut.length < 40000) rawOut += s;
+      if (rawOut.length < (review ? 500000 : 40000)) rawOut += s;
       lineBuf += s;
       let idx;
       while ((idx = lineBuf.indexOf("\n")) !== -1) {
@@ -385,6 +435,7 @@ export async function runCodingAgent({ agentId, task, cwd, signal, onProgress })
       if (stderr.length < 16000) stderr += d.toString("utf8");
     });
     child.on("error", (err) => {
+        cleanupReview();
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
       resolve({ ok: false, exitCode: -1, summary: "", stderr: err.message, progress: progressLines.slice(-20) });
@@ -393,10 +444,11 @@ export async function runCodingAgent({ agentId, task, cwd, signal, onProgress })
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
       if (lineBuf.trim()) handleLine(lineBuf);
+      cleanupReview();
       resolve({
         ok: code === 0,
         exitCode: code ?? -1,
-        summary: (lastAssistantText || rawOut.trim()).slice(0, 16000),
+        summary: (lastAssistantText || rawOut.trim()).slice(0, review ? 200000 : 16000),
         stderr: stderr.trim().slice(0, 6000),
         progress: progressLines.slice(-20)
       });

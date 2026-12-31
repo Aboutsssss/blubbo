@@ -1,6 +1,6 @@
 const MODAL = [
   ".file-lightbox", ".image-lightbox", ".search-overlay", ".settings-modal-backdrop",
-  ".browser-viewer-backdrop", ".plugin-dialog-backdrop", ".ap-editor", ".skill-detail-backdrop", ".forest-bg-backdrop"
+  ".browser-viewer-backdrop", ".plugin-dialog-backdrop", ".ap-editor", ".skill-detail-backdrop", ".forest-bg-backdrop", ".code-review-backdrop"
 ].join(",");
 const CONTEXT = ".bot-context-backdrop, .conversation-context-menu";
 const POPOVER = ".floating-layer";
@@ -231,7 +231,9 @@ function update(records) {
 }
 
 function closeNestedModal(el) {
-  if (el.matches(".forest-bg-backdrop")) {
+  if (el.matches(".code-review-backdrop")) {
+    el.querySelector("[data-review-close]")?.click();
+  } else if (el.matches(".forest-bg-backdrop")) {
     el.querySelector("[data-forest-close]")?.click();
   } else if (el.matches(".ap-editor")) {
     const button = [...el.querySelectorAll(".ap-editor-head button")].find((b) => b.textContent.trim() === "关闭");

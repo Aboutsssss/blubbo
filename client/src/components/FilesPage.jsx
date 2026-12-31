@@ -1,3 +1,4 @@
+import { openReview } from "../reviewEvents.js";
 
 import React, { useEffect, useRef, useState } from "react";
 import { FileActions, FilePreview } from "./GeneratedFiles.jsx";
@@ -81,6 +82,7 @@ export default function FilesPage({ onToast }) {
               <h2>文件</h2>
               <p>聊天中上传的图片和文档，以及生成的图片和视频，都会保存在这里。</p>
             </div>
+            <button type="button" className="btn" onClick={() => openReview({ useCurrent: true, scope: { type: "files" } })}>审查项目文件</button>
             <button className="btn btn-primary" onClick={() => inputRef.current?.click()}><Upload size={15}/>上传文件</button>
             <input ref={inputRef} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
           </div>

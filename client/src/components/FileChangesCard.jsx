@@ -1,6 +1,14 @@
-import React, { useState } from "react";
-import { FileDiff, RotateCcw, History, ChevronDown, ChevronRight, Check } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { FileDiff, RotateCcw, History, ChevronDown, ChevronRight, Check, ScanSearch } from "lucide-react";
+import { openReview, reviewApi } from "../reviewEvents.js";
 import { api } from "../api.js";
+
+let reviewSettingsPromise = null;
+function getReviewUiSettings() {
+  if (!reviewSettingsPromise) reviewSettingsPromise = reviewApi("/settings").catch(() => { reviewSettingsPromise = null; return null; });
+  return reviewSettingsPromise;
+}
+if (typeof window !== "undefined") window.addEventListener("blubbo-review-settings", (e) => { reviewSettingsPromise = Promise.resolve(e.detail); });
 
 export function FileChangesCard({ conversationId, messageId, checkpoint, onReverted, onToast }) {
   const [expanded, setExpanded] = useState(false);
@@ -8,6 +16,15 @@ export function FileChangesCard({ conversationId, messageId, checkpoint, onRever
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [undone, setUndone] = useState(Boolean(checkpoint?.undoneAt));
+  const [showTurnReview, setShowTurnReview] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    getReviewUiSettings().then((s) => { if (alive && s) setShowTurnReview(s.showTurnAction !== false); });
+    const changed = (e) => setShowTurnReview(e.detail?.showTurnAction !== false);
+    window.addEventListener("blubbo-review-settings", changed);
+    return () => { alive = false; window.removeEventListener("blubbo-review-settings", changed); };
+  }, []);
+  const startReview = () => openReview({ conversationId, scope: { type: "checkpoint", checkpointId: checkpoint.id } });
 
   const count = checkpoint?.fileCount ?? checkpoint?.count ?? checkpoint?.files?.length ?? 0;
   if (!checkpoint || !count) return null;
@@ -69,6 +86,11 @@ export function FileChangesCard({ conversationId, messageId, checkpoint, onRever
           {undone && <span className="file-changes-undone"><Check size={12} /> 已撤销</span>}
         </button>
         <div className="file-changes-actions">
+          {!undone && showTurnReview && (
+            <button type="button" className="btn-xs" disabled={busy} onClick={startReview}>
+              <ScanSearch size={12} /> 审查
+            </button>
+          )}
           {!undone && (
             <button type="button" className="btn-xs" disabled={busy} onClick={handleUndo}>
               <RotateCcw size={12} /> 撤销这次改动
@@ -82,6 +104,7 @@ export function FileChangesCard({ conversationId, messageId, checkpoint, onRever
 
       {expanded && (
         <div className="file-changes-body">
+          {!undone && <div className="file-changes-review"><button type="button" className="btn-xs" onClick={startReview}><ScanSearch size={12} />审查这些改动</button></div>}
           {loading && <div className="file-changes-loading">正在计算 Diff…</div>}
           {!loading && diffData && (
             <div className="file-changes-list">

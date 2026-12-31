@@ -530,9 +530,9 @@ export default function App() {
     }
   };
 
-  const handleSendMessage = async ({ content, images, attachments, mentions = [], mode, planMode = false, modelId }) => {
-    let convId = activeConvId;
-    let currentConv = activeConv;
+  const handleSendMessage = async ({ content, images, attachments, mentions = [], mode, planMode = false, modelId, targetConversation = null }) => {
+    let convId = targetConversation?.id || activeConvId;
+    let currentConv = targetConversation || activeConv;
     if (!convId || !currentConv) {
       currentConv = await handleNewConv(null);
       convId = currentConv.id;
@@ -568,6 +568,61 @@ export default function App() {
       abortRef.current = null;
     }
   };
+
+  const reviewBridge = useRef(null);
+  reviewBridge.current = async (detail) => {
+    if (streaming) throw new Error("当前对话仍在生成回复，请等待完成或停止后再让 Bot 修复");
+    const target = await api.getConversation(detail.conversationId);
+    await handleSelectConv(target.id);
+    setView("chat");
+    setSettingsOpen(false);
+    // The review closes once the fix is handed off; the conversation displays the running turn.
+    void handleSendMessage({ content: detail.content, images: [], attachments: [], mentions: [], mode: "chat", planMode: false, modelId: target.modelId || undefined, targetConversation: target });
+  };
+  const reviewContext = useRef(null);
+  reviewContext.current = { activeConv, currentProjectId, projects, activeBotId, selectedModelId };
+  useEffect(() => {
+    const fix = (e) => {
+      if (!e.detail) return;
+      e.detail.promise = reviewBridge.current(e.detail);
+    };
+    const open = (e) => {
+      const d = e.detail;
+      const c = reviewContext.current;
+      if (!d || !c) return;
+      if (d.projectId && !d.conversationId && c.activeConv?.projectId === d.projectId) {
+        d.conversationId = c.activeConv.id;
+        delete d.projectId;
+      } else if (!d.conversationId && !d.projectId && c.activeConv) {
+        d.conversationId = c.activeConv.id;
+      } else if (d.useCurrent) {
+        if (c.activeConv) d.conversationId = c.activeConv.id;
+        else if (c.currentProjectId) d.projectId = c.currentProjectId;
+        d.botId = c.activeBotId || undefined;
+      }
+    };
+    window.addEventListener("blubbo-review-fix", fix);
+    window.addEventListener("blubbo-open-review", open, true);
+    return () => {
+      window.removeEventListener("blubbo-review-fix", fix);
+      window.removeEventListener("blubbo-open-review", open, true);
+    };
+  }, []);
+  useEffect(() => {
+    const changed = async (e) => {
+      try {
+        const list = await api.listConversations(searchQuery);
+        setConversations(list);
+        const id = e.detail?.conversationId;
+        if (id && id === activeConvId) {
+          const full = await api.getConversation(id);
+          setActiveConv(full);
+        }
+      } catch {}
+    };
+    window.addEventListener("blubbo-review-changed", changed);
+    return () => window.removeEventListener("blubbo-review-changed", changed);
+  }, [activeConvId, searchQuery]);
 
   const handleStopStreaming = () => {
     if (activeConvId) api.stopTurn(activeConvId).catch(() => {});
