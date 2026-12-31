@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Brain, ChevronDown, ChevronRight, Copy, FileText, FilePen, Folder, Globe,
-  Image as ImageIcon, Search, Terminal, Video, Wrench, BookOpen, Monitor
+  Image as ImageIcon, Search, Terminal, Video, Wrench, BookOpen, Monitor, Presentation, Sheet
 } from "lucide-react";
 import PetProgressCard from "./PetProgressCard.jsx";
 
@@ -153,13 +153,30 @@ function ReasoningStep({ step, live, mode }) {
   </li>;
 }
 
+export function errorReason(result) {
+  if (result == null) return "";
+  let value = "";
+  if (typeof result === "string") value = result;
+  else if (typeof result === "object") {
+    const e = result.error || result.stderr || result.message || "";
+    value = typeof e === "string" ? e : JSON.stringify(e);
+    if (!value && Array.isArray(result.content)) value = result.content.map((c) => c?.text || "").join(" ");
+    if (!value) value = result.stdout || "";
+    if (typeof value !== "string") value = JSON.stringify(value);
+  }
+  value = String(value).replace(/\u001b\[[0-9;]*m/g, "").replace(/\s+/g, " ").trim();
+  if (!value && typeof result === "object" && typeof result.exitCode === "number") value = "退出码 " + result.exitCode;
+  return value;
+}
+
 function ToolStep({ step, live }) {
   const [open, setOpen] = useState(false);
   const { key, label, Icon } = toolInfo(step);
   const status = step.status === "running" && !live ? "stopped" : step.status;
   const summary = summarize(step, key);
+  const reason = status === "error" ? (errorReason(step.result) || "执行失败") : "";
   return <li className={"activity-step activity-tool is-" + status} data-tool={step.fullName || step.name}>
-    <button type="button" className="activity-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button type="button" className="activity-row" aria-expanded={open} title={reason ? "失败原因：" + reason : undefined} onClick={() => setOpen(!open)}>
       <Icon size={14} className="activity-icon" />
       <span className="activity-name" title={step.fullName || step.name}>{status === "running" ? <Shimmer>{label}</Shimmer> : label}</span>
       {summary && <code className="activity-args" title={summary}>{summary}</code>}
@@ -168,6 +185,7 @@ function ToolStep({ step, live }) {
       </span>
       {open ? <ChevronDown size={13} className="activity-chevron" /> : <ChevronRight size={13} className="activity-chevron" />}
     </button>
+    {reason && !open && <div className="activity-error-reason" title={reason}>{reason.length > 200 ? reason.slice(0, 200) + "…" : reason}</div>}
     {open && <div className="activity-tool-details">
       {step.modelLabel && <div className="activity-model">使用模型：{step.modelLabel}</div>}
       <Detail title="调用参数" value={step.arguments || {}} />
@@ -216,6 +234,11 @@ export default function ActivityTimeline({ message, live = false, activity, comp
         <span>{summary}</span>
         {!live && errors > 0 && <span className="activity-errors">· {errors} 个失败</span>}
       </button>}
+      {!live && !open && toolCount > 0 && errors > 0 && (() => {
+        const failed = steps.find((step) => step.type === "tool" && step.status === "error");
+        const reason = failed ? errorReason(failed.result) : "";
+        return reason ? <div className="activity-error-reason" title={reason}>{reason.length > 200 ? reason.slice(0, 200) + "…" : reason}</div> : null;
+      })()}
       {(open || (toolCount === 0 && mode !== "simple")) && <ol className="activity-list">
         {steps.map((s) => s.type === "tool"
           ? <ToolStep key={s.id} step={s} live={live} />

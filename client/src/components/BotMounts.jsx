@@ -79,7 +79,7 @@ export default function BotMounts({ value, onToggle, compact = false }) {
               return (
                 <div key={item.id} className="bot-mount-row">
                   <span className="bot-mount-text">
-                    <span className="bot-mount-name">{item.name}</span>
+                    <span className="bot-mount-name">{item.logo && <img src={item.logo} alt="" width={18} height={18} style={{ verticalAlign: "middle", marginRight: 6 }} />}{item.name}</span>
                     {meta && <small title={meta}>{meta}</small>}
                   </span>
                   <button type="button" role="switch" aria-checked={checked}

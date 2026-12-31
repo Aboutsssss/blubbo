@@ -21,6 +21,9 @@ import { registerBrowserTools } from "./browser-tools.js";
 import { registerComputerTools } from "./computer-use.js";
 import { resolveSlashCommands } from "./slash.js";
 import { createActivity } from "./activity.js";
+import { createFileTracker } from "./generated-files.js";
+import { registerOfficeTools, officePrompt } from "./office-tools.js";
+import { initEnvironment, environmentPrompt } from "./runtime-env.js";
 
 function estimateTokens(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value || "");
@@ -239,6 +242,7 @@ async function executeChatTurn({
 
   const pluginTools = getPluginToolsForBot(bot.enabledPluginIds || [], settings.globalDisabledPlugins || []);
   for (const pt of pluginTools) {
+    if (pt.contextual) continue;
     tools.push({
       fullName: pt.fullName,
       source: "plugin",
@@ -280,7 +284,10 @@ async function executeChatTurn({
     });
   }
 
-  const agentCtx = registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot });
+  const environment = await initEnvironment();
+  const fileTracker = createFileTracker({ conv, bot, sendEvent });
+  const agentCtx = registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, environment });
+  const officeTools = registerOfficeTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, environment });
   const generatedMedia = [];
   registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia });
   registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia });
@@ -420,6 +427,8 @@ async function executeChatTurn({
     systemPrompt += "\n你可以使用本地浏览器工具：browser_open 打开网页，browser_get_text 读取页面文字，browser_click 点击元素，browser_type 输入文字，browser_screenshot 截图（截图会自动显示在对话中），browser_close 关闭浏览器。需要查看网页时请使用这些工具，不要编造网页内容。";
   }
   const project = conv.projectId ? getProjects().find((p) => p.id === conv.projectId) : null;
+  systemPrompt += "\n" + environmentPrompt(environment, agentCtx.workspace || process.cwd(), project?.folderPath || "");
+  systemPrompt += officePrompt(officeTools) + (officeTools.length ? "\n可用办公工具：" + officeTools.join("、") + "。" : "");
   if (project) {
     systemPrompt += "\n当前项目：" + project.name + "\n项目文件夹：" + project.folderPath;
     if (project.description) systemPrompt += "\n项目说明：" + project.description;
@@ -533,6 +542,7 @@ async function executeChatTurn({
         id: uid("msg"), role: "assistant", botId: bot.id, botName: bot.name,
         content: (finalText.trim() ? finalText.trim() + "\n\n" : "") + "回复失败：" + (err.message || String(err)),
         toolCalls: allToolRecords, modelId: model.id, modelName: model.displayName, media: generatedMedia, mediaError: true,
+        generatedFiles: fileTracker.list(),
         createdAt: new Date().toISOString()
       };
       const cs = getConversations();
@@ -726,6 +736,7 @@ async function executeChatTurn({
     modelId: model.id,
     modelName: model.displayName,
     media: generatedMedia,
+    generatedFiles: fileTracker.list(),
     visionNote,
     ...(lastReasoning ? { reasoningContent: lastReasoning } : {}),
     createdAt: new Date().toISOString()

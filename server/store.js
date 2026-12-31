@@ -158,10 +158,31 @@ export function maskModel(model) {
   return { ...model, apiKey: undefined, hasApiKey: key.length > 0, maskedApiKey: maskedKey };
 }
 
+const DEFAULT_OFFICE_PLUGINS = ["office-pptx", "office-xlsx", "office-docx", "office-pdf"];
+function addDefaultOfficePlugins(bots) {
+  let changed = false;
+  if (!Array.isArray(bots)) return false;
+  for (const bot of bots) {
+    if (!bot || typeof bot !== "object" || bot.officePluginsInitialized) continue;
+    if (bot.enabledPluginIds !== undefined && !Array.isArray(bot.enabledPluginIds)) continue;
+    bot.enabledPluginIds = [...new Set([...(bot.enabledPluginIds || []), ...DEFAULT_OFFICE_PLUGINS])];
+    bot.officePluginsInitialized = true;
+    changed = true;
+  }
+  return changed;
+}
 export function getBots() {
-  return readJson("bots.json", DEFAULT_BOTS);
+  const bots = readJson("bots.json", DEFAULT_BOTS);
+  if (addDefaultOfficePlugins(bots)) {
+    // Preserve unreadable user data instead of overwriting it with defaults.
+    try {
+      if (Array.isArray(JSON.parse(fs.readFileSync(path.join(DATA_DIR, "bots.json"), "utf8")))) writeJson("bots.json", bots);
+    } catch {}
+  }
+  return bots;
 }
 export function saveBots(bots) {
+  addDefaultOfficePlugins(bots);
   writeJson("bots.json", bots);
 }
 

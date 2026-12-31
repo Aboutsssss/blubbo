@@ -1,5 +1,6 @@
 {
   "categories": [
+    "内置办公",
     "Analytics",
     "Apps",
     "Developer",
@@ -7,6 +8,62 @@
     "More"
   ],
   "items": [
+    {
+      "id": "office-pptx",
+      "pluginId": "office-pptx",
+      "name": "PowerPoint 演示文稿",
+      "category": "内置办公",
+      "description": "免费内置：离线创建和读取 PPTX 演示文稿，无需安装 Office 或 Python。",
+      "icon": "P",
+      "logo": "/plugin-icons/office-pptx.svg",
+      "recommended": true,
+      "kind": "builtin",
+      "office": true,
+      "homepage": "",
+      "fields": []
+    },
+    {
+      "id": "office-xlsx",
+      "pluginId": "office-xlsx",
+      "name": "Excel 电子表格",
+      "category": "内置办公",
+      "description": "免费内置：离线创建、读取和编辑 XLSX，支持公式、样式和多个工作表。",
+      "icon": "X",
+      "logo": "/plugin-icons/office-xlsx.svg",
+      "recommended": true,
+      "kind": "builtin",
+      "office": true,
+      "homepage": "",
+      "fields": []
+    },
+    {
+      "id": "office-docx",
+      "pluginId": "office-docx",
+      "name": "Word 文档",
+      "category": "内置办公",
+      "description": "免费内置：离线创建、读取 DOCX 文档，支持标题、列表和表格。",
+      "icon": "W",
+      "logo": "/plugin-icons/office-docx.svg",
+      "recommended": true,
+      "kind": "builtin",
+      "office": true,
+      "homepage": "",
+      "fields": []
+    },
+    {
+      "id": "office-pdf",
+      "pluginId": "office-pdf",
+      "name": "PDF 文档",
+      "category": "内置办公",
+      "description": "免费内置：离线创建中文 PDF、提取文本、合并和拆分页面。",
+      "icon": "PDF",
+      "logo": "/plugin-icons/office-pdf.svg",
+      "recommended": true,
+      "kind": "builtin",
+      "office": true,
+      "homepage": "",
+      "fields": []
+    },
     {
       "id": "filesystem",
       "name": "Filesystem",

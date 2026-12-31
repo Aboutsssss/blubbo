@@ -1,7 +1,10 @@
 import { checkFileAccess, checkCommand, logSandboxBlock } from "./sandbox.js";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { runShell } from "./command-runner.js";
+import { commandDescription, shellInstructions } from "./runtime-env.js";
+import { beginSnapshot } from "./generated-files.js";
+import { isPowerShellRisky } from "./powershell-parse.js";
 import { uid } from "./store.js";
 import { addLog } from "./monitor.js";
 import { isInsideWorkspace, resolveWorkspaceTarget, normalizeAbsolutePath } from "./fs-paths.js";
@@ -61,7 +64,7 @@ const RISKY = [
 ];
 
 export function isRiskyCommand(command) {
-  return RISKY.some((re) => re.test(String(command || "")));
+  return RISKY.some((re) => re.test(String(command || ""))) || (process.platform === "win32" && isPowerShellRisky(command));
 }
 
 const inside = (root, target) => isInsideWorkspace(root, target);
@@ -112,35 +115,7 @@ async function gate({ kind, summary, risky, mode, conversationId, sendEvent, sig
   return decision === "allow";
 }
 
-function runShell(command, cwd, signal) {
-  return new Promise((resolve) => {
-    let child;
-    try {
-      child = spawn(command, { cwd, shell: true, windowsHide: true });
-    } catch (err) {
-      resolve({ exitCode: -1, stdout: "", stderr: err.message, cwd });
-      return;
-    }
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => child.kill(), 30000);
-    const onAbort = () => child.kill();
-    signal?.addEventListener("abort", onAbort, { once: true });
-    child.stdout.on("data", (d) => { if (stdout.length < 20000) stdout += d.toString(); });
-    child.stderr.on("data", (d) => { if (stderr.length < 8000) stderr += d.toString(); });
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      resolve({ exitCode: -1, stdout, stderr: err.message });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      resolve({ exitCode: code, stdout: stdout.slice(0, 20000), stderr: stderr.slice(0, 8000), cwd });
-    });
-  });
-}
-
-export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot }) {
+export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker = null, environment = null }) {
   const mode = normalizeMode(conv.permissionMode, normalizeMode(settings.defaultPermissionMode, "auto"));
   let configuredWorkspace = conv.workspacePath || "";
   if (configuredWorkspace) {
@@ -167,8 +142,8 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
     fullName: "run_command",
     source: "agent",
     sourceName: "本机工具",
-    description: "在当前会话的工作区目录中执行一条 shell 命令。是否需要用户批准取决于会话的权限模式。",
-    parameters: { type: "object", properties: { command: { type: "string", description: "要执行的命令" } }, required: ["command"] }
+    description: commandDescription(environment),
+    parameters: { type: "object", properties: { command: { type: "string", description: "要执行的命令。" + (environment ? shellInstructions(environment) : "") } }, required: ["command"] }
   }, async (args) => {
     const command = String(args?.command || "").trim();
     if (!command) return { error: "命令为空" };
@@ -185,7 +160,18 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
       mode, conversationId: conv.id, sendEvent, signal, bot
     });
     if (!ok) return { denied: true, error: "用户拒绝执行该命令" };
-    return runShell(command, workspace || process.cwd(), signal);
+    const cwd = workspace || process.cwd();
+    let before = null;
+    if (fileTracker) { try { before = await beginSnapshot(cwd); } catch {} }
+    const result = await runShell(command, cwd, signal, environment ? { environment } : {});
+    if (fileTracker && before) {
+      try {
+        const found = await fileTracker.finishCommand(before);
+        if (found.files.length) result.files = found.files.map(({ name, path: filePath, size, change, fileId }) => ({ name, path: filePath, size, change, fileId }));
+        if (found.truncated) result.filesNote = "目录较大或变更文件较多，仅登记了部分文件。";
+      } catch (err) { result.filesNote = "登记生成文件失败：" + err.message; }
+    }
+    return result;
   });
 
   add({
@@ -231,8 +217,18 @@ export function registerAgentTools({ tools, toolRegistry, conv, settings, sendEv
     });
     if (!ok) return { denied: true, error: "用户拒绝写入该文件" };
     fs.mkdirSync(path.dirname(target), { recursive: true });
+    const existed = fs.existsSync(target);
     fs.writeFileSync(target, String(args?.content ?? ""), "utf8");
-    return { ok: true, path: target, outsideWorkspace: !insideWs };
+    const result = { ok: true, path: target, outsideWorkspace: !insideWs };
+    if (fileTracker) {
+      try {
+        // A symlink points to another file; register the actual approved target.
+        const actual = fs.lstatSync(target).isSymbolicLink() ? fs.realpathSync(target) : target;
+        const chip = fileTracker.add(actual, existed ? "modified" : "created", "write_file");
+        if (chip) result.files = [chip];
+      } catch (err) { result.filesNote = "登记生成文件失败：" + err.message; }
+    }
+    return result;
   });
 
   add({
@@ -279,4 +275,16 @@ export async function gateNetwork({ conv, settings, sendEvent, signal, bot, url 
 export async function gateAppWrite({ conv, settings, sendEvent, signal, bot, summary, kind = "app-write" }) {
   const mode = normalizeMode(conv?.permissionMode, normalizeMode(settings?.defaultPermissionMode, "auto"));
   return gate({ kind, summary, risky: false, mode, conversationId: conv?.id, sendEvent, signal, bot });
+}
+
+export async function gateOfficeFile({ conv, settings, sendEvent, signal, bot, target, write }) {
+  const mode = normalizeMode(conv.permissionMode, normalizeMode(settings.defaultPermissionMode, "auto"));
+  const insideWs = inside(conv.workspacePath || "", target);
+  return gate({
+    kind: write ? (insideWs ? "write-inside" : "write-outside") : insideWs ? "read-inside" : "read-outside",
+    summary: (write ? "创建或修改办公文件：" : "读取办公文件：") + target,
+    risky: !insideWs,
+    mode: mode === "ask" && !insideWs ? "ask" : mode,
+    conversationId: conv.id, sendEvent, signal, bot
+  });
 }

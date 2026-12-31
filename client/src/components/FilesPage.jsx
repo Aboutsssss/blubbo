@@ -1,5 +1,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
+import { FileActions, FilePreview } from "./GeneratedFiles.jsx";
 import { Download, FileText, Image as ImageIcon, Film, Trash2, Upload, Search } from "lucide-react";
 
 const KINDS = [
@@ -96,18 +97,19 @@ export default function FilesPage({ onToast }) {
               {files.map((f) => (
                 <div key={f.id} className="file-card">
                   <button className="file-thumb" onClick={() => openPreview(f)} title="预览">
-                    {f.kind === "image" ? <img src={"/api/files/" + f.id + "/content"} alt={f.name} />
+                    {f.missing ? <FileText size={28}/> : f.kind === "image" ? <img src={"/api/files/" + f.id + "/content"} alt={f.name} />
                       : f.kind === "video" ? <video src={"/api/files/" + f.id + "/content"} muted preload="metadata" />
-                      : f.kind === "document" ? <FileText size={28}/> : <ImageIcon size={28}/>}
+                      : f.kind === "document" || f.externalPath ? <FileText size={28}/> : <ImageIcon size={28}/>}
                   </button>
                   <div className="file-meta">
                     <strong title={f.name}>{f.name}</strong>
                     <span>{f.source === "generated" ? "生成" : "上传"} · {fmtSize(f.size)} · {new Date(f.createdAt).toLocaleString("zh-CN")}</span>
+                    {f.externalPath && <small className="generated-file-path" title={f.externalPath}>{f.externalPath}</small>}
                   </div>
                   <div className="file-actions">
-                    <a className="icon-btn" href={"/api/files/" + f.id + "/content?download=1"} title="下载" aria-label="下载"><Download size={14}/></a>
+                    {f.externalPath ? <FileActions file={f} /> : <a className="icon-btn" href={"/api/files/" + f.id + "/content?download=1"} title="下载" aria-label="下载"><Download size={14}/></a>}
                     <button className="icon-btn danger" title="删除" aria-label="删除" onClick={async () => {
-                      if (!window.confirm("确定删除「" + f.name + "」吗？")) return;
+                      if (!window.confirm(f.externalPath ? "从资料库移除「" + f.name + "」吗？原文件会保留。" : "确定删除「" + f.name + "」吗？")) return;
                       await fetch("/api/files/" + f.id, { method: "DELETE" });
                       if (preview?.id === f.id) setPreview(null);
                       await load();
@@ -119,7 +121,8 @@ export default function FilesPage({ onToast }) {
           )}
         </div>
       </div>
-      {preview && (
+      {preview?.externalPath && <FilePreview file={preview} onClose={() => setPreview(null)} />}
+      {preview && !preview.externalPath && (
         <div className="file-lightbox" onClick={() => setPreview(null)}>
           <div className="file-lightbox-body" onClick={(e) => e.stopPropagation()}>
             <div className="ws-between"><strong>{preview.name}</strong><button className="btn btn-sm" onClick={() => setPreview(null)}>关闭</button></div>

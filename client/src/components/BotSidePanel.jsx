@@ -6,6 +6,7 @@ import BotAvatarEditor from "./BotAvatarEditor.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
 import { api } from "../api.js";
 import BotMounts, { toggleMount } from "./BotMounts.jsx";
+import { FileActions, FilePreview } from "./GeneratedFiles.jsx";
 
 async function request(url, method = "GET", body) {
   const res = await fetch("/api" + url, {
@@ -59,9 +60,18 @@ function Library({ botId, refreshKey }) {
 
   useEffect(() => {
     let cancelled = false;
-    request("/bots/" + botId + "/files").then((list) => { if (!cancelled) { setFiles(list); setError(""); } })
+    const load = () => request("/bots/" + botId + "/files").then((list) => { if (!cancelled) { setFiles(list); setError(""); } })
       .catch((e) => { if (!cancelled) setError(e.message); });
-    return () => { cancelled = true; };
+    load();
+    window.addEventListener("blubbo-files-changed", load);
+    window.addEventListener("focus", load);
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener("blubbo-files-changed", load);
+      window.removeEventListener("focus", load);
+    };
   }, [botId, refreshKey]);
 
   const shown = useMemo(() => {
@@ -70,7 +80,7 @@ function Library({ botId, refreshKey }) {
       const media = f.kind === "image" || f.kind === "video" || f.kind === "audio";
       if (filter === "media" && !media) return false;
       if (filter === "files" && media) return false;
-      return !query || (f.name + " " + (f.conversationTitle || "")).toLowerCase().includes(query);
+      return !query || (f.name + " " + (f.conversationTitle || "") + " " + (f.externalPath || "")).toLowerCase().includes(query);
     });
     return list.sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "zh-CN")
       : sort === "oldest" ? new Date(a.createdAt) - new Date(b.createdAt)
@@ -117,21 +127,24 @@ function Library({ botId, refreshKey }) {
     {!shown.length && !error && <div className="bsp-empty">{files.length ? "没有匹配的资料" : "这个 Bot 还没有上传或生成的文件"}</div>}
     {groups.map((g, gi) => <div key={gi} className="bsp-lib-group">
       {g.label && <div className="bsp-lib-date">{g.label}</div>}
-      {g.items.map((f) => <div key={f.id} className="bsp-lib-row">
+      {g.items.map((f) => <div key={f.id} className={"bsp-lib-row" + (f.externalPath ? " bsp-lib-linked" : "")} data-file-id={f.id}>
         <button type="button" className="bsp-lib-thumb" onClick={() => open(f)} title="预览" aria-label={"预览 " + f.name}>
-          {f.kind === "image" ? <img src={"/api/files/" + f.id + "/content"} alt="" />
+          {f.missing ? <FileText size={18} />
+            : f.kind === "image" ? <img src={"/api/files/" + f.id + "/content"} alt="" />
             : f.kind === "video" ? <video src={"/api/files/" + f.id + "/content"} muted preload="metadata" />
             : f.kind === "audio" ? <Volume2 size={18} />
-            : f.kind === "document" ? <FileText size={18} /> : <ImageIcon size={18} />}
+            : f.kind === "document" || f.externalPath ? <FileText size={18} /> : <ImageIcon size={18} />}
         </button>
         <button type="button" className="bsp-lib-name" onClick={() => open(f)}>
           <span>{f.name}</span>
           <small>{f.source === "browser" ? "浏览器截图" : f.source === "generated" ? "生成" : "上传"} · {fmtSize(f.size || 0)}{f.conversationTitle ? " · " + f.conversationTitle : ""}</small>
+          {f.externalPath && <small className="generated-file-path" title={f.externalPath}>{f.externalPath}</small>}
         </button>
-        <a className="icon-btn" href={"/api/files/" + f.id + "/content?download=1"} title="下载" aria-label={"下载 " + f.name}><Download size={14} /></a>
+        {f.externalPath ? <div className="bsp-lib-inline-actions"><FileActions file={f} /></div>
+          : <a className="icon-btn" href={"/api/files/" + f.id + "/content?download=1"} title="下载" aria-label={"下载 " + f.name}><Download size={14} /></a>}
       </div>)}
     </div>)}
-    {preview && <div className="file-lightbox" onClick={() => setPreview(null)}>
+    {preview?.externalPath ? <FilePreview file={preview} onClose={() => setPreview(null)} /> : preview && <div className="file-lightbox" onClick={() => setPreview(null)}>
       <div className="file-lightbox-body" onClick={(e) => e.stopPropagation()}>
         <div className="ws-between"><strong>{preview.name}</strong><button className="btn btn-sm" onClick={() => setPreview(null)}>关闭</button></div>
         {preview.kind === "image" && <img src={"/api/files/" + preview.id + "/content"} alt={preview.name} />}

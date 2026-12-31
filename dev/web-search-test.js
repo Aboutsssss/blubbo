@@ -209,9 +209,12 @@ try {
       "settings.json": { theme: "dark", primaryBotId: "bot_general", globalDisabledPlugins: ["time-calc"] }
     });
     upgraded.store.migrateWebSearch();
-    assert.deepEqual(JSON.parse(upgraded.read("bots.json")), [
-      { ...bots[0], enabledPluginIds: ["web-fetch", "web-search"] }, bots[1]
-    ]);
+    const office = ["office-pptx", "office-xlsx", "office-docx", "office-pdf"];
+    assert.deepEqual(JSON.parse(upgraded.read("bots.json")), bots.map((b, i) => ({
+      ...b,
+      enabledPluginIds: [...(i === 0 ? ["web-fetch", "web-search"] : b.enabledPluginIds), ...office],
+      officePluginsInitialized: true
+    })));
     assert.deepEqual(JSON.parse(upgraded.read("settings.json")), {
       theme: "dark", primaryBotId: "bot_general", globalDisabledPlugins: ["time-calc"], webSearchMigratedV1: true
     });
@@ -233,8 +236,8 @@ try {
     fs.writeFileSync(path.join(custom, "index.js"), "// keep custom plugin");
     existing.store.migrateWebSearch();
     assert.equal(fs.readFileSync(path.join(custom, "index.js"), "utf8"), "// keep custom plugin");
-    assert.deepEqual(JSON.parse(existing.read("bots.json"))[1].enabledPluginIds, ["web-search"]);
-    assert.deepEqual(JSON.parse(existing.read("bots.json"))[0].enabledPluginIds, ["web-fetch"]);
+    assert.deepEqual(JSON.parse(existing.read("bots.json"))[1].enabledPluginIds, ["web-search", ...office]);
+    assert.deepEqual(JSON.parse(existing.read("bots.json"))[0].enabledPluginIds, ["web-fetch", ...office]);
 
     const corrupt = await setup({ "bots.json": "{broken", "settings.json": { theme: "light" } });
     const originalError = console.error;

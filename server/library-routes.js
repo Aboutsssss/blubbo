@@ -2,8 +2,10 @@ import { decodeAvatar } from "./avatars.js";
 
 import fs from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
+import { checkSensitivePath } from "./sandbox.js";
 import {
-  listFiles, getFile, saveFileBuffer, deleteFile, readFileBuffer, parseDataUrl, extractText, fileDiskPath, updateFileMeta
+  listFiles, getFile, saveFileBuffer, deleteFile, readFileBuffer, parseDataUrl, extractText, fileDiskPath, updateFileMeta, MISSING_FILE
 } from "./files.js";
 import { generateImage, generateVideo, resolveMediaModel, mediaModelLabel, MEDIA_PRESETS, mediaAttachment, modelTypeOf } from "./media.js";
 import { getModels, getBots } from "./store.js";
@@ -17,7 +19,7 @@ export function registerLibraryRoutes(app) {
     const q = String(req.query.q || "").trim().toLowerCase();
     if (kind && kind !== "all") files = files.filter((f) => f.kind === kind);
     if (source) files = files.filter((f) => f.source === source);
-    if (q) files = files.filter((f) => (f.name + " " + (f.prompt || "")).toLowerCase().includes(q));
+    if (q) files = files.filter((f) => (f.name + " " + (f.prompt || "") + " " + (f.externalPath || "")).toLowerCase().includes(q));
     res.json(files);
   });
 
@@ -42,7 +44,49 @@ export function registerLibraryRoutes(app) {
     res.json(f);
   });
 
+  function linkedProblem(f) {
+    if (!f?.externalPath) return null;
+    if (f.missing) return { status: 404, error: MISSING_FILE };
+    const sensitive = checkSensitivePath(f.externalPath);
+    if (sensitive) return { status: 403, error: sensitive };
+    return null;
+  }
+
+  app.use("/api/files/:id", (req, res, next) => {
+    if (req.method === "DELETE") return next();
+    const f = getFile(req.params.id);
+    // Metadata remains available so the UI can show that the file is missing.
+    if (req.method === "GET" && (req.path === "/" || req.path === "")) return next();
+    const problem = linkedProblem(f);
+    if (problem) return res.status(problem.status).json({ error: problem.error, missing: Boolean(f?.missing) });
+    next();
+  });
+
   app.get("/api/files/:id/content", (req, res) => {
+    const linked = getFile(req.params.id);
+    if (linked?.externalPath) {
+      try {
+        const disk = fileDiskPath(linked);
+        const st = fs.statSync(disk);
+        const mime = linked.mimeType || "application/octet-stream";
+        const safeInline = /^(image\/(png|jpeg|gif|webp|bmp)|video\/(mp4|webm|quicktime)|audio\/(mpeg|wav)|application\/pdf)$/i.test(mime);
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Type", safeInline ? mime : mime.startsWith("text/") && mime !== "text/html" ? mime + "; charset=utf-8" : "application/octet-stream");
+        if (!safeInline && mime !== "application/pdf") res.setHeader("Content-Security-Policy", "sandbox");
+        res.setHeader("Content-Length", st.size);
+        res.setHeader("Content-Disposition", (req.query.download ? "attachment" : "inline") + "; filename*=UTF-8''" + encodeURIComponent(linked.name));
+        if (req.method === "HEAD") return res.end();
+        const stream = fs.createReadStream(disk);
+        stream.on("error", () => {
+          if (!res.headersSent) res.status(404).json({ error: MISSING_FILE });
+          else res.destroy();
+        });
+        stream.pipe(res);
+        return;
+      } catch {
+        return res.status(404).json({ error: MISSING_FILE, missing: true });
+      }
+    }
     const r = readFileBuffer(req.params.id);
     if (!r) return res.status(404).json({ error: "文件不存在" });
     res.setHeader("Content-Type", r.file.mimeType || "application/octet-stream");
@@ -55,7 +99,56 @@ export function registerLibraryRoutes(app) {
     res.send(r.buffer);
   });
 
+  app.post(["/api/files/:id/open", "/api/files/:id/reveal"], (req, res, next) => { req.params.action = req.path.endsWith("/reveal") ? "reveal" : "open"; next(); }, (req, res) => {
+    const f = getFile(req.params.id);
+    if (!f) return res.status(404).json({ error: "文件不存在，可能已从资料库移除。" });
+    const disk = fileDiskPath(f);
+    if (!fs.existsSync(disk)) return res.status(404).json({ error: MISSING_FILE, missing: true });
+    const remote = req.socket.remoteAddress || "";
+    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) {
+      return res.status(403).json({ error: "只能在运行 Blubbo 的电脑上打开本地文件。" });
+    }
+    // Require a JSON request from the application itself.
+    if (!req.is("application/json")) return res.status(415).json({ error: "请求格式不正确" });
+    const origin = req.get("origin");
+    if (origin) {
+      let ok = false;
+      try { ok = new URL(origin).host === req.get("host"); } catch {}
+      if (!ok) return res.status(403).json({ error: "不允许从其他页面打开本地文件。" });
+    }
+    const ext = path.extname(disk).toLowerCase();
+    const executable = [".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp", ".scr", ".lnk", ".hta", ".cpl", ".reg", ".pif", ".sh", ".jar", ".url", ".appref-ms"].includes(ext);
+    const reveal = req.params.action === "reveal";
+    if (!reveal && executable) {
+      return res.status(400).json({ error: "此文件是脚本或程序，请使用预览或在文件夹中显示，避免直接运行。", canReveal: true });
+    }
+    let exe, args;
+    if (process.platform === "win32") {
+      const root = process.env.SystemRoot || "C:\\Windows";
+      exe = path.join(root, "explorer.exe");
+      args = reveal ? ['/select,"' + disk + '"'] : ['"' + disk + '"'];
+    } else if (process.platform === "darwin") {
+      exe = "open";
+      args = reveal ? ["-R", disk] : [disk];
+    } else {
+      exe = "xdg-open";
+      args = [reveal ? path.dirname(disk) : disk];
+    }
+    try {
+      const child = spawn(exe, args, { detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: process.platform === "win32" });
+      let replied = false;
+      child.once("error", (err) => { if (!replied) { replied = true; res.status(500).json({ error: "无法打开文件：" + err.message }); } });
+      child.once("spawn", () => { child.unref(); if (!replied) { replied = true; res.json({ ok: true }); } });
+    } catch (err) {
+      res.status(500).json({ error: "无法打开文件：" + err.message });
+    }
+  });
+
   app.get("/api/files/:id/text", async (req, res) => {
+    const f = getFile(req.params.id);
+    if (f?.externalPath && f.size > 30 * 1024 * 1024) {
+      return res.json({ name: f.name, text: "", unsupported: true, error: "文件较大，无法预览。请打开或下载查看。" });
+    }
     const r = readFileBuffer(req.params.id);
     if (!r) return res.status(404).json({ error: "文件不存在" });
     const ex = await extractText(r.buffer, r.file.mimeType, r.file.name);
@@ -153,6 +246,12 @@ export function registerLibraryRoutes(app) {
     }
     bundle.files = [];
     for (const f of listFiles()) {
+      if (f.externalPath) {
+        const { missing, missingReason, ...meta } = f;
+        bundle.linkedFiles = bundle.linkedFiles || [];
+        bundle.linkedFiles.push(meta);
+        continue;
+      }
       const r = readFileBuffer(f.id);
       if (r && r.buffer.length <= 15 * 1024 * 1024) bundle.files.push({ meta: f, base64: r.buffer.toString("base64") });
     }
@@ -201,6 +300,17 @@ export function registerLibraryRoutes(app) {
         const storedName = path.basename(item.meta.storedName || item.meta.id);
         fs.writeFileSync(path.join(DATA_DIR, "files", storedName), Buffer.from(item.base64, "base64"));
         index.push({ ...item.meta, storedName });
+      }
+      writeJson("files.json", index);
+    }
+    if (Array.isArray(bundle.linkedFiles)) {
+      const index = readJson("files.json", []);
+      const existing = new Set(index.map((f) => f.id));
+      for (const meta of bundle.linkedFiles) {
+        if (!meta?.id || existing.has(meta.id) || typeof meta.externalPath !== "string" || !path.isAbsolute(meta.externalPath)) continue;
+        if (checkSensitivePath(meta.externalPath)) continue;
+        index.push({ ...meta, storedName: null });
+        existing.add(meta.id);
       }
       writeJson("files.json", index);
     }

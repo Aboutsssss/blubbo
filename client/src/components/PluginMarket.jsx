@@ -155,8 +155,12 @@ export default function PluginMarket({ onOpenConversation, bots }) {
       {item.id === "web-search" && (
         <button type="button" className="plugin-connect" aria-label="配置网页搜索" onClick={(e) => { e.stopPropagation(); setSearchConfigOpen(true); }}>配置</button>
       )}
-      {item.connected ? (
-        <button type="button" className="plugin-connect connected" disabled={busy === item.id} onClick={(e) => { e.stopPropagation(); disconnect(item); }}>已连接</button>
+      {item.office ? (
+<button type="button" role="switch" aria-checked={item.connected} aria-label={(item.connected ? "停用 " : "启用 ") + item.name}
+className={"plugin-connect" + (item.connected ? " connected" : "")} disabled={busy === item.id}
+onClick={(e) => { e.stopPropagation(); item.connected ? disconnect(item) : connect(item); }}>{item.connected ? "已启用" : "已停用"}</button>
+) : item.connected ? (
+<button type="button" className="plugin-connect connected" disabled={busy === item.id} onClick={(e) => { e.stopPropagation(); disconnect(item); }}>已连接</button>
       ) : (
         <button type="button" className="plugin-connect" disabled={busy === item.id || Boolean(item.unavailable)} onClick={(e) => { e.stopPropagation(); connect(item); }}>{busy === item.id ? "连接中" : "连接"}</button>
       )}
@@ -210,7 +214,7 @@ export default function PluginMarket({ onOpenConversation, bots }) {
                 <div className="plugin-market-icon plugin-detail-logo">{item.logo ? <img src={item.logo} alt="" /> : (item.icon || item.name.slice(0, 1))}</div>
                 <div>
                   <h3>{item.name}</h3>
-                  <span className="plugin-detail-category">{item.category}</span>
+                  <span className="plugin-detail-category">{item.category}{item.office ? " · 免费" : ""}</span>
                 </div>
               </div>
               <p>{item.description}</p>
@@ -228,11 +232,11 @@ export default function PluginMarket({ onOpenConversation, bots }) {
                 <button type="button" onClick={() => setDetail(null)}>关闭</button>
                 {item.id === "web-search" && <button type="button" onClick={() => setSearchConfigOpen(true)}>配置</button>}
                 {item.connected ? (
-                  <button type="button" className="primary" disabled={busy === item.id} onClick={() => disconnect(item)}>断开</button>
+                  <button type="button" className="primary" disabled={busy === item.id} onClick={() => disconnect(item)}>{item.office ? "停用" : "断开"}</button>
                 ) : (
                   <button type="button" className="primary" disabled={busy === item.id || Boolean(item.unavailable)} onClick={() => connect(item)}>{busy === item.id ? "连接中" : "连接"}</button>
                 )}
-                {item.connected && <span className="plugin-detail-connected">已连接</span>}
+                {item.connected && <span className="plugin-detail-connected">{item.office ? "已启用" : "已连接"}</span>}
               </div>
             </div>
           </div>
@@ -279,7 +283,7 @@ export default function PluginMarket({ onOpenConversation, bots }) {
             <p>Blubbo 没有托管的公开市场。导出可分享的 ZIP；如果希望它进入随软件附带的插件市场，请到 github.com/Aboutsssss/blubbo 提交 Pull Request，把它加入 server/plugin-registry.json。</p>
             <label>选择插件
               <select value={exportId} onChange={(e) => setExportId(e.target.value)}>
-                {plugins.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {plugins.filter((p) => !p.builtin).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label>
             <div className="plugin-dialog-actions">

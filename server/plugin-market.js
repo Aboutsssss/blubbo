@@ -71,6 +71,7 @@ export function marketCatalog() {
       homepage: item.homepage || "",
       fields: (item.fields || []).map((f) => ({ key: f.key, label: f.label, secret: Boolean(f.secret), required: f.required !== false, placeholder: f.placeholder || "" })),
       connected,
+      ...(item.office ? { office: true } : {}),
       status,
       unavailable: missing
     };
@@ -170,6 +171,7 @@ export function installPluginZip(buffer) {
   let manifest;
   try { manifest = JSON.parse(strFromU8(files[manifestName])); } catch { throw new Error("manifest.json 不是有效的 JSON"); }
   const id = safeId(manifest.id);
+  if (["office-pptx", "office-xlsx", "office-docx", "office-pdf"].includes(id)) throw new Error("已存在同名内置插件：" + id);
   if (!manifest.name) throw new Error("manifest.json 缺少 name");
   const entry = manifest.entry || "index.js";
   if (entry.includes("..") || path.isAbsolute(entry)) throw new Error("入口文件路径无效");

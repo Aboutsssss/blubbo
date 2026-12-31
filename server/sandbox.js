@@ -1,3 +1,4 @@
+import { analyzePowerShell } from "./powershell-parse.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -200,7 +201,41 @@ export function checkCommand(command, conv) {
       return { ok: false, error };
     }
   }
-  return { ok: true, network: cfg.network === "ask" && NETWORK_RE.test(text) };
+  const ps = analyzePowerShell(command);
+  if (cfg.dangerousCommands && ps.blocked.length) {
+    const label = ps.blocked[0].label;
+    const error = "沙箱防护已拦截危险命令（" + label + "）。该拦截在所有权限模式下都生效，包括自动审批和完全访问。";
+    addLog({ type: "sandbox", level: "warn", conversationId: conv?.id, message: error + " 命令：" + String(command).slice(0, 300) });
+    return { ok: false, error };
+  }
+  if (cfg.sensitivePaths) {
+    for (const seg of ps.segments) {
+      for (const token of seg.tokens) {
+        let value = String(token);
+        const param = value.match(/^-[A-Za-z]+:(.+)$/);
+        if (param) value = param[1];
+        if (!value || value.startsWith("-")) continue;
+        value = value
+          .replace(/^FileSystem::/i, "")
+          .replace(/^\$\{?env:(USERPROFILE|HOME)\}?/i, os.homedir())
+          .replace(/^\$HOME(?=[\\/]|$)/i, os.homedir());
+        if (process.platform === "win32" || /[\\/]/.test(value) || value.startsWith(".")) {
+          // Resolve Windows-style separators for sensitivity checks on every platform.
+          const candidates = [value];
+          if (value.includes("\\")) candidates.push(value.replace(/\\/g, "/"));
+          for (const candidate of candidates) {
+            const abs = path.resolve(conv?.workspacePath || process.cwd(), candidate.startsWith("~/") || candidate === "~" ? os.homedir() + candidate.slice(1) : candidate);
+            const sensitive = checkSensitivePath(abs);
+            if (sensitive) {
+              logSandboxBlock(conv, sensitive);
+              return { ok: false, error: sensitive };
+            }
+          }
+        }
+      }
+    }
+  }
+  return { ok: true, network: cfg.network === "ask" && (NETWORK_RE.test(text) || ps.network) };
 }
 
 export function logSandboxBlock(conv, message) {

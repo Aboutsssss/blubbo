@@ -59,6 +59,7 @@ cp -r "$ROOT/public" "$PKG/app/public"
 mkdir -p "$PKG/app/defaults"
 cp -r "$ROOT/data/plugins" "$ROOT/data/skills" "$PKG/app/defaults/"
 (cd "$PKG/app" && npm ci --omit=dev --ignore-scripts --os=win32 --cpu=x64)
+python3 "$ROOT/scripts/trim-office-deps.py" "$PKG/app"
 cp "$WORK/node-$NODE_VERSION-win-x64/node.exe" "$PKG/runtime/"
 cp "$WORK/node-$NODE_VERSION-win-x64/LICENSE" "$PKG/runtime/NODE-LICENSE.txt"
 cp "$L/Blubbo.exe" "$PKG/Blubbo.exe"

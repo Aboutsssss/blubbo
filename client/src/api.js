@@ -96,6 +96,7 @@ export async function sendChatMessage(conversationId, { content, images, attachm
         if (currentEvent === "user_message") handlers.onUserMessage?.(payload);
         else if (currentEvent === "delta") handlers.onDelta?.(payload);
         else if (currentEvent === "activity") handlers.onActivity?.(payload);
+        else if (currentEvent === "files_changed") window.dispatchEvent(new Event("blubbo-files-changed"));
         else if (currentEvent === "tool_call_start") handlers.onToolStart?.(payload);
         else if (currentEvent === "tool_call_result") handlers.onToolResult?.(payload);
         else if (currentEvent === "done") handlers.onDone?.(payload);

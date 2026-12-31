@@ -1,8 +1,9 @@
+import { inspectLinkedFile } from "./files.js";
 import { readJson, writeJson, getConversations } from "./store.js";
 
 function fileIdsOfMessage(m) {
   const ids = [];
-  for (const a of [...(m.images || []), ...(m.attachments || []), ...(m.media || [])]) {
+  for (const a of [...(m.images || []), ...(m.attachments || []), ...(m.media || []), ...(m.generatedFiles || [])]) {
     if (a?.fileId) ids.push(a.fileId);
   }
   return ids;
@@ -52,6 +53,6 @@ export function botLibraryFiles(botId) {
   }
   return files
     .filter((f) => f.botId === botId || referenced.has(f.id))
-    .map((f) => ({ ...f, conversationTitle: titles.get(f.conversationId) || "" }))
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    .map((f) => ({ ...inspectLinkedFile(f), conversationTitle: titles.get(f.conversationId) || "" }))
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
 }

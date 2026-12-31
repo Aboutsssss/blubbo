@@ -128,7 +128,7 @@ export default function SettingsView({
     defaultModelId: models[0]?.id || "",
     enabledSkillIds: [],
     enabledMcpIds: [],
-    enabledPluginIds: ["web-search", "web-fetch"],
+    enabledPluginIds: ["web-search", "web-fetch", "office-pptx", "office-xlsx", "office-docx", "office-pdf"],
     temperature: 0.7,
     maxSteps: 8
   };
@@ -1177,7 +1177,7 @@ export default function SettingsView({
                     <div key={p.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <div>
-                          <strong style={{ fontSize: 15 }}>{p.name}</strong>
+                          {p.logo && <img src={p.logo} alt="" width={28} height={28} style={{ verticalAlign: "middle", marginRight: 8 }} />}<strong style={{ fontSize: 15 }}>{p.name}</strong>
                           <span style={{ marginLeft: 6, fontSize: 11.5, color: "var(--text-dim)" }}>v{p.version}</span>
                         </div>
                         <label className={`checkbox-pill ${p.enabled ? "checked" : ""}`}>

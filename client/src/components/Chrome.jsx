@@ -130,6 +130,6 @@ export function StatusBar({ model, streaming, onNavigate }) {
       <button onClick={()=>onNavigate("bots")}><Bot size={12}/>智能体</button>
       <button onClick={()=>onNavigate("tasks")}><Clock size={12}/>自动化{status?.scheduledTasks?" ("+status.scheduledTasks+")":""}{status?.runningTasks?" · 执行中":""}</button>
     </div>
-    <div><button onClick={()=>onNavigate("models")}>{model?.displayName || "未选择模型"}</button><span>v{status?.version || "1.0.1"}</span></div>
+    <div><button onClick={()=>onNavigate("models")}>{model?.displayName || "未选择模型"}</button><span>v{status?.version || "1.0.2"}</span></div>
   </footer>;
 }

@@ -96,6 +96,20 @@ export async function loadPlugins() {
     }
   }
 
+  const { OFFICE_PLUGINS, officePluginTools } = await import("./office-tools.js");
+  for (const p of OFFICE_PLUGINS) {
+    const tools = officePluginTools(p.id);
+    next.set(p.id, {
+      id: p.id,
+      manifest: { id: p.id, name: p.name, version: "1.0.0", author: "Blubbo", description: p.description, entry: "", skills: [], mcpServers: [] },
+      dir: path.dirname(fileURLToPath(import.meta.url)),
+      logo: "/plugin-icons/" + p.icon,
+      builtin: true,
+      tools,
+      error: null
+    });
+  }
+
   loadedPlugins = next;
   return listPlugins();
 }
@@ -110,6 +124,7 @@ export function listPlugins(globalDisabled = []) {
     description: p.manifest.description,
     entry: p.manifest.entry,
     dir: p.dir,
+    ...(p.builtin ? { builtin: true, logo: p.logo } : {}),
     enabled: !disabledSet.has(p.id),
     error: p.error,
     tools: p.tools.map((t) => ({

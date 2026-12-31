@@ -27,6 +27,7 @@ import {
 
 marked.setOptions({ breaks: true, gfm: true });
 
+import GeneratedFiles from "./GeneratedFiles.jsx";
 import ActivityTimeline, { Shimmer } from "./ActivityTimeline.jsx";
 
 export default function ChatView({
@@ -313,6 +314,7 @@ export default function ChatView({
                     )}
                   </div>
                   {msg.role === "assistant" && <ActivityTimeline message={msg} />}
+                  {msg.role === "assistant" && <GeneratedFiles message={msg} />}
                 </div>
               </div>
             ))}
@@ -332,6 +334,7 @@ export default function ChatView({
                     )}
                   </div>
                   <ActivityTimeline live activity={streamingActivity} hideStatus={!streamingText} />
+                  <GeneratedFiles activity={streamingActivity} />
                 </div>
               </div>
             )}

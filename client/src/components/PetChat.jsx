@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import GeneratedFiles from "./GeneratedFiles.jsx";
 import ActivityTimeline, { Shimmer, emptyActivity, reduceActivity } from "./ActivityTimeline.jsx";
 import { conversationMenu, onConversationDeleted } from "./ConversationActions.jsx";
 
@@ -125,7 +126,8 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
         if (!lines.length) return;
         let data;
         try { data = JSON.parse(lines.join("\n")); } catch { return; }
-        if (event === "activity") setActivity((prev) => reduceActivity(prev, data));
+        if (event === "files_changed") window.dispatchEvent(new Event("blubbo-files-changed"));
+        else if (event === "activity") setActivity((prev) => reduceActivity(prev, data));
         else if (event === "delta") { setStream((s) => (s || "") + (data.text || "")); setTool(""); }
         else if (event === "tool_call_start") setTool("正在使用工具：" + (data.name || "工具"));
         else if (event === "tool_call_result") setTool("");
@@ -201,6 +203,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
             {typeof m.content === "string" ? m.content : ""}
             {Array.isArray(m.media) && m.media.filter((x) => x.kind === "image" && x.url).map((x, i) => <img key={i} src={x.url} alt={x.name || "图片"} />)}
             {m.role === "assistant" && <ActivityTimeline message={m} compact />}
+            {m.role === "assistant" && <GeneratedFiles message={m} />}
           </div>
         ))}
         {stream !== null && <div className="pet-msg from-bot pet-streaming">

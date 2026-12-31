@@ -1,3 +1,5 @@
+import { initEnvironment } from "./runtime-env.js";
+import { backfillWrittenFiles } from "./generated-files.js";
 import { readJson, writeJson } from "./store.js";
 import { registerPluginMarketRoutes } from "./plugin-market.js";
 import { registerSandboxRoutes } from "./sandbox.js";
@@ -65,7 +67,7 @@ app.use(express.json({ limit: "30mb" }));
 
 // Health check
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, name: "Blubbo", version: "1.0.1", time: new Date().toISOString() });
+  res.json({ ok: true, name: "Blubbo", version: "1.0.2", time: new Date().toISOString() });
 });
 
 // Bootstrap all state in one request
@@ -257,7 +259,7 @@ app.post("/api/bots", (req, res) => {
     videoModelId: body.videoModelId || "",
     enabledSkillIds: Array.isArray(body.enabledSkillIds) ? body.enabledSkillIds : [],
     enabledMcpIds: Array.isArray(body.enabledMcpIds) ? body.enabledMcpIds : [],
-    enabledPluginIds: Array.isArray(body.enabledPluginIds) ? body.enabledPluginIds : ["web-search", "web-fetch"],
+    enabledPluginIds: [...new Set([...(Array.isArray(body.enabledPluginIds) ? body.enabledPluginIds : ["web-search", "web-fetch"]), "office-pptx", "office-xlsx", "office-docx", "office-pdf"])],
     temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
     maxSteps: typeof body.maxSteps === "number" ? body.maxSteps : 8,
     defaultProjectId: "",
@@ -704,6 +706,8 @@ if (fs.existsSync(PUBLIC_DIR)) {
   });
 }
 
+initEnvironment();
+backfillWrittenFiles();
 migratePrimaryBotName();
 migrateWebSearch();
 upgradeWebSearchPlugin();
