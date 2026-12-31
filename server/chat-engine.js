@@ -1,3 +1,4 @@
+import { prepareChatContext, registerAttachmentReader } from "./context.js";
 import {
   getBots,
   getConversations,
@@ -562,32 +563,12 @@ async function executeChatTurn({
   const pendingSlashTools = slashCommands.tools.filter((name) => toolRegistry.has(name));
 
   // Working message history for the multi-step tool loop
-  const workingMessages = await Promise.all(conv.messages
-    .filter((m) => m.role === "user" || m.role === "assistant")
-    .map(async (m) => {
-      if (group && m.role === "assistant" && m.botId !== bot.id) {
-        return { role: "user", content: "[" + (m.botName || "其他智能体") + " 的发言] " + m.content };
-      }
-
-      let content = m.content || "";
-      if (m.role === "user" && Array.isArray(m.attachments) && m.attachments.length) {
-        for (const a of m.attachments) {
-          const r = a.fileId ? getFile(a.fileId) : null;
-          const buf = r ? readFileBuffer(a.fileId) : null;
-          if (!buf) { content += "\n\n[附件 " + a.name + " 已被删除]"; continue; }
-          const ex = await extractText(buf.buffer, r.mimeType, r.name);
-          content += "\n\n<attachment name=\"" + a.name + "\">\n" + (ex.text || "（无法提取文本：" + (a.extractNote || "不支持的类型") + "）") + "\n</attachment>";
-        }
-      }
-      let imgs = m.images;
-      if (!model.capabilities?.vision && m.images?.length) {
-        content += "\n[此消息包含 " + m.images.length + " 张图片，当前模型无法查看]";
-        imgs = undefined;
-      }
-      const item = { role: m.role, content, images: imgs };
-      if (m.role === "assistant" && typeof m.reasoningContent === "string") item.reasoningContent = m.reasoningContent;
-      return item;
-    }));
+  if (model.capabilities?.tools !== false) registerAttachmentReader({ conv, tools, toolRegistry });
+  const preparedContext = await prepareChatContext({
+    conv, model, bot, group, systemPrompt, tools, signal, sendEvent,
+    skipAuto: Boolean(ephemeralWorkerPrompt || skipPersistMessage)
+  });
+  const workingMessages = preparedContext.messages;
 
   if (ephemeralWorkerPrompt) {
     workingMessages.push({ role: "user", content: ephemeralWorkerPrompt });

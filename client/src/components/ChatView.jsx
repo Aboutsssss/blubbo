@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Mic, ArrowUp, Paperclip, Shield, Zap, Folder, Settings, Check, File, ListChecks } from "lucide-react";
 import BotAvatar from "./BotAvatar.jsx";
 import { openReview } from "../reviewEvents.js";
+import ContextMeter from "./ContextMeter.jsx";
 import ProjectPicker from "./ProjectPicker.jsx";
 import FloatingLayer from "./FloatingLayer.jsx";
 import { useSlashMenu, SlashChips, renderSlashMessage } from "./SlashMenu.jsx";
@@ -195,6 +196,13 @@ export default function ChatView({
 
   const handleSend = (queueMode = null) => {
     const text = input.trim();
+    const compactCommand = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text);
+    if (compactCommand) {
+      window.dispatchEvent(new CustomEvent("blubbo-compact", { detail: { conversationId: conversation?.id, instructions: (compactCommand[1] || "").trim() } }));
+      if (!conversation?.id) onToast?.("当前还没有可压缩的对话");
+      setInput("");
+      return;
+    }
     const reviewCommand = /^\/review(?:\s+([\s\S]*))?$/i.exec(text);
     if (reviewCommand) {
       const arg = (reviewCommand[1] || "").trim();
@@ -549,6 +557,7 @@ export default function ChatView({
               onSelect={(e) => { slash.sync(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }} onClick={(e) => { slash.sync(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }}
               onKeyDown={handleKeyDown} onPaste={handlePaste} rows={1} />
             <div className="composer-spacer" />
+            <ContextMeter conversation={conversation} modelId={currentModel?.id} streaming={streaming} onToast={onToast} onOpenSettings={onOpenSettings} />
             <div className="composer-pop-wrap" ref={modelAnchor}>
               <button type="button" className="composer-pill" aria-label="选择模型" onClick={() => { setPlusMenu(false); setPermMenu(false); setModelMenu((v) => !v); }}>
                 <Zap size={14} /><span>{currentModel?.displayName || "选择模型"}</span><span className="effort-label">{effortLabel(effort)}</span><ChevronDown size={13} />

@@ -1,6 +1,6 @@
 import FloatingLayer from "./FloatingLayer.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Plug, Puzzle, BookOpen, ImagePlus, Video, X, ScanSearch } from "lucide-react";
+import { ChevronRight, Plug, Puzzle, BookOpen, ImagePlus, Video, X, ScanSearch, FoldVertical } from "lucide-react";
 
 const GROUPS = [
   { id: "skills", kind: "skill", label: "技能", Icon: BookOpen },
@@ -8,6 +8,7 @@ const GROUPS = [
   { id: "mcp", kind: "mcp", label: "MCP", Icon: Plug }
 ];
 const COMMANDS = [
+  { id: "compact", label: "/compact", description: "压缩当前对话的上下文", command: "/compact", Icon: FoldVertical },
   { id: "review", label: "/review", description: "审查代码或文件改动", command: "/review", Icon: ScanSearch },
   { id: "image", label: "/image", description: "生成图片", command: "/image", Icon: ImagePlus },
   { id: "video", label: "/video", description: "生成视频", command: "/video", Icon: Video }

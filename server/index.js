@@ -49,6 +49,8 @@ import {
   shutdownAllMcp
 } from "./mcp-manager.js";
 import { runChatTurn } from "./chat-engine.js";
+import { lockConversation, unlockConversation } from "./chat-engine.js";
+import { registerContextRoutes } from "./context.js";
 import { registerWorkspaceRoutes, startScheduler } from "./workspace.js";
 import { registerLibraryRoutes } from "./library-routes.js";
 import { validateBaseUrl, normalizeBaseUrl } from "./media.js";
@@ -678,6 +680,7 @@ registerAgentRoutes(app);
 registerNotificationRoutes(app);
 registerFileHistoryRoutes(app);
 registerCodeReviewRoutes(app);
+registerContextRoutes(app, { lock: lockConversation, unlock: unlockConversation });
 registerMentionRoutes(app);
 registerTurnRoutes(app);
 registerCodingAgentRoutes(app);
