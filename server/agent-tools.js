@@ -1,6 +1,7 @@
 import { checkFileAccess, checkCommand, logSandboxBlock } from "./sandbox.js";
 import { getIsolationSettings, isolationStatus } from "./windows-sandbox.js";
 import fs from "node:fs";
+import { registerNestedInstructions } from "./project-instructions.js";
 import path from "node:path";
 import { runShell, startBackgroundShell, pollBackgroundShell, stopBackgroundShell } from "./command-runner.js";
 import { commandDescription, shellInstructions } from "./runtime-env.js";
@@ -321,6 +322,7 @@ export function registerAgentTools({
     return { path: target, entries };
   });
 
+  registerNestedInstructions(toolRegistry, workspace, conv, resolveWorkspaceTarget);
   return { mode, workspace };
 }
 

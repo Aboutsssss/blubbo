@@ -1,4 +1,5 @@
 import IsolationSettings from "./IsolationSettings.jsx";
+import ProjectInstructionsSettings from "./ProjectInstructionsSettings.jsx";
 import { UpdateSettings } from "./Updates.jsx";
 import RecycleBin from "./RecycleBin.jsx";
 import ImportFolderPicker from "./ImportFolderPicker.jsx";
@@ -105,7 +106,7 @@ export default function SettingsHub(props) {
             {tab === "usage" && <UsagePage bots={bots} models={models} />}
             {tab === "coding-agents" && <CodingAgentsSettings models={models} onToast={props.onToast} />}
             {tab === "code-review" && <CodeReviewSettings />}
-            {tab === "context" && <ContextSettings />}
+            {tab === "context" && <><ContextSettings /><ProjectInstructionsSettings /></>}
             {tab === "costs" && <CostSettings />}
             {tab === "models" ? null : null}
           </div>

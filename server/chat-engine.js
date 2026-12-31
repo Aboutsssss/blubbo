@@ -14,6 +14,7 @@ import { gateTool } from "./approvals.js";
 import { createTurnCheckpoint } from "./file-history.js";
 import { resolveMentions } from "./mentions.js";
 import { registerCodingAgentTools, codingAgentsPrompt } from "./coding-agents.js";
+import { projectInstructionsPrompt } from "./project-instructions.js";
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
@@ -532,6 +533,7 @@ async function executeChatTurn({
     if (project.description) systemPrompt += "\n项目说明：" + project.description;
   }
   if (agentCtx.workspace) {
+    systemPrompt += projectInstructionsPrompt(agentCtx.workspace, conv);
     systemPrompt += "\n当前会话工作区：" + agentCtx.workspace + "\n工作区文件：\n" + listTree(agentCtx.workspace);
   }
   if (hasImageModel || hasVideoModel) {
