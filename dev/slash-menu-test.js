@@ -308,9 +308,9 @@ try {
     await setText("/");
     await page.locator(".slash-menu").waitFor();
     const top = await page.locator(".slash-main .slash-item").allInnerTexts();
-    assert.equal(top.length, 5);
+    assert.equal(top.length, 7);
     assert.match(top[0], /技能/); assert.match(top[1], /插件/); assert.match(top[2], /MCP/);
-    assert.match(top[3], /\/image/); assert.match(top[4], /\/video/);
+    for (const command of ["/image", "/video", "/review", "/compact"]) assert.ok(top.slice(3).some((t) => t.split("\n")[0].includes(command)), command);
     if (shots) await page.screenshot({ path: path.join(shots, "83-slash-menu.png") });
 
     await page.locator(".slash-main .slash-item").nth(1).hover();

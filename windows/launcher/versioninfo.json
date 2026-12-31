@@ -1,7 +1,7 @@
 {
   "FixedFileInfo": {
-    "FileVersion": {"Major": 1, "Minor": 0, "Patch": 1},
-    "ProductVersion": {"Major": 1, "Minor": 0, "Patch": 1},
+    "FileVersion": {"Major": 1, "Minor": 0, "Patch": 4},
+    "ProductVersion": {"Major": 1, "Minor": 0, "Patch": 4},
     "FileFlagsMask": "3f",
     "FileFlags ": "00",
     "FileOS": "040004",
@@ -12,12 +12,12 @@
     "Comments": "",
     "CompanyName": "Blubbo",
     "FileDescription": "Blubbo",
-    "FileVersion": "1.0.3",
+    "FileVersion": "1.0.4",
     "InternalName": "Blubbo",
     "LegalCopyright": "MIT License",
     "OriginalFilename": "Blubbo.exe",
     "ProductName": "Blubbo",
-    "ProductVersion": "1.0.3"
+    "ProductVersion": "1.0.4"
   },
   "VarFileInfo": {"Translation": {"LangID": "0804", "CharsetID": "04B0"}},
   "IconPath": "blubbo.ico",

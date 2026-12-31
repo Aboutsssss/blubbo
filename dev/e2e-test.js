@@ -118,11 +118,24 @@ async function main() {
   console.log("   Skill load_skill verified!");
 
   console.log("8. Testing MCP Tool Call (echo_upper via stdio)...");
-  const mcpEvents = await sendSse(conv.id, {
+  const mcpPending = sendSse(conv.id, {
     content: "请调用 MCP 工具把文本转为大写"
   });
+  let mcpFinished = false;
+  mcpPending.then(() => { mcpFinished = true; }, () => { mcpFinished = true; });
+  const approved = new Set();
+  while (!mcpFinished) {
+    const status = await api("/api/conversations/" + conv.id + "/turn-status");
+    if (status.approval && !approved.has(status.approval.id)) {
+      assert.equal(status.approval.kind, "mcp");
+      approved.add(status.approval.id);
+      await api("/api/approvals/" + status.approval.id, { method: "POST", body: JSON.stringify({ decision: "allow" }) });
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const mcpEvents = await mcpPending;
   const mcpDone = mcpEvents.find((e) => e.event === "done");
-  assert.ok(mcpDone.data.message.toolCalls.some((t) => t.source === "mcp" && t.name === "echo_upper" && !t.isError), "Expected MCP echo_upper tool call");
+  assert.ok(mcpDone.data.message.toolCalls.some((t) => (t.kind || t.source) === "mcp" && t.name === "echo_upper" && !t.isError), "Expected MCP echo_upper tool call");
   console.log("   MCP tool call verified!");
 
   console.log("9. Testing Vision Image Upload Formatting...");

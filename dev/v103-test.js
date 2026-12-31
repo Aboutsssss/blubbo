@@ -168,7 +168,7 @@ async function api(p, method = "GET", body) {
 for (let i = 0; i < 60; i++) {
   try {
     const h = await api("/health");
-    if (h.ok) { assert.equal(h.version, "1.0.3"); break; }
+    if (h.ok) { assert.equal(h.version, "1.0.4"); break; }
   } catch {}
   await new Promise((r) => setTimeout(r, 250));
 }

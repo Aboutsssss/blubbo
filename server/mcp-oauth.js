@@ -41,7 +41,7 @@ export async function discoverAuthServer(resourceUrl) {
     const res = await fetch(resourceUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "Blubbo", version: "1.0.3" } } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "Blubbo", version: "1.0.4" } } }),
       signal: AbortSignal.timeout(15000)
     });
     const wa = res.headers.get("www-authenticate") || "";

@@ -187,7 +187,19 @@ try {
   }
   assert.ok(approvalId, "ask mode should request approval before browsing: " + buf.slice(-500));
   await api("/approvals/" + approvalId, "POST", { decision: "deny" });
-  while (true) { const { done } = await reader.read(); if (done) break; }
+  const deniedApprovals = new Set([approvalId]);
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    for (const m of buf.matchAll(/event: approval_request\ndata: (\{.*\})\n/g)) {
+      const id = JSON.parse(m[1]).id;
+      if (!deniedApprovals.has(id)) {
+        deniedApprovals.add(id);
+        await api("/approvals/" + id, "POST", { decision: "deny" });
+      }
+    }
+  }
   const denied = await api("/conversations/" + askConv.id);
   const deniedCall = (denied.messages.at(-1).toolCalls || [])[0];
   assert.ok(deniedCall && deniedCall.result?.denied, JSON.stringify(deniedCall));
