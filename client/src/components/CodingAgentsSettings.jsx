@@ -2,6 +2,12 @@ import React, { useEffect, useState } from "react";
 import { Terminal, Download, RefreshCw, CheckCircle2, AlertCircle, Key, Save } from "lucide-react";
 import { api } from "../api.js";
 
+// Logos: official OpenAI Codex extension (VS Code Marketplace) and Pi (https://pi.dev/favicon.svg).
+const CODING_AGENT_LOGOS = {
+  codex: "/plugin-icons/codex.png",
+  pi: "/plugin-icons/pi.svg"
+};
+
 const SANDBOX_LABELS = {
   "read-only": "只读（最安全）",
   "workspace-write": "允许写入项目文件夹",
@@ -112,20 +118,23 @@ export function CodingAgentsSettings({ models = [], onToast }) {
             <div key={a.id} className="coding-agent-card" data-testid={"coding-agent-" + a.id}>
               <div className="coding-agent-top">
                 <div className="coding-agent-title">
-                  <Terminal size={18} />
-                  <div>
-                    <strong>{a.name}</strong>
-                    <div className="muted-desc">{a.description}</div>
+                  <div className="coding-agent-logo" aria-hidden="true">
+                    {CODING_AGENT_LOGOS[a.id] ? <img src={CODING_AGENT_LOGOS[a.id]} alt="" /> : <Terminal size={20} />}
                   </div>
+                  <strong>{a.name}</strong>
                 </div>
-                <label className="toggle-inline">
+                <label className="coding-agent-toggle">
+                  <span>启用</span>
                   <input
                     type="checkbox"
+                    role="switch"
+                    aria-label={"启用 " + a.name}
                     checked={Boolean(d.enabled)}
                     onChange={(e) => setField("enabled", e.target.checked)}
                   />
-                  <span>启用</span>
+                  <span className="coding-agent-switch" aria-hidden="true" />
                 </label>
+                <div className="muted-desc coding-agent-description" title={a.description}>{a.description}</div>
               </div>
 
               <div className="coding-agent-status">
