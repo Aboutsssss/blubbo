@@ -125,8 +125,25 @@ try {
   const missing = await fetch(origin + "/api/conversations/nope/export");
   assert.equal(missing.status, 404);
 
-  console.log("conversation export tests passed");
-
+  const forkRes = await fetch(origin + "/api/conversations/auto/fork", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId: "m2" })
+  });
+  assert.equal(forkRes.status, 201);
+  const fork = await forkRes.json();
+  assert.notEqual(fork.id, "auto");
+  assert.equal(fork.messages.length, 2);
+  assert.equal(fork.messages.at(-1).id, "m2");
+  assert.ok(fork.title.includes("分叉"));
+  assert.equal(fork.forkedFrom.messageId, "m2");
+  const original = await api("/conversations/auto");
+  assert.equal(original.messages.length, 3);
+  const again = await api("/conversations/" + fork.id);
+  assert.equal(again.messages.length, 2);
+  const badFork = await fetch(origin + "/api/conversations/auto/fork", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId: "missing" })
+  });
+  assert.equal(badFork.status, 404);
+  console.log("conversation export and fork tests passed");
 
 } catch (e) {
   console.error(e); console.error(logs.slice(-5000)); process.exitCode = 1;

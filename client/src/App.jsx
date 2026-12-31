@@ -254,6 +254,22 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    const open = (e) => {
+      const id = e.detail?.id;
+      if (!id) return;
+      refreshConversations().catch(() => {});
+      if (e.detail?.isGroup) {
+        setGroupId(id);
+        navigate("groups");
+        return;
+      }
+      handleSelectConv(id);
+    };
+    window.addEventListener("blubbo-open-conversation", open);
+    return () => window.removeEventListener("blubbo-open-conversation", open);
+  }, []);
+
   const draftBot = bots.find((b) => b.id === activeBotId);
   const botDefaultProjectId = !projectCleared && draftBot?.defaultProjectId && projects.some((p) => p.id === draftBot.defaultProjectId)
     ? draftBot.defaultProjectId : null;

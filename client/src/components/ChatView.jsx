@@ -393,6 +393,23 @@ export default function ChatView({
                       onToast={onToast}
                     />
                   )}
+                  {conversation?.id && msg.id && !streaming && (
+                    <button type="button" className="btn btn-sm msg-fork" onClick={async () => {
+                      try {
+                        const res = await fetch("/api/conversations/" + encodeURIComponent(conversation.id) + "/fork", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ messageId: msg.id })
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || "分叉失败");
+                        window.dispatchEvent(new CustomEvent("blubbo-open-conversation", { detail: { id: data.id, isGroup: Boolean(data.isGroup) } }));
+                        onToast?.("已从这条消息创建分叉对话");
+                      } catch (err) {
+                        onToast?.(err.message || "分叉失败");
+                      }
+                    }}>从此处分叉</button>
+                  )}
                   {msg.role === "assistant" && <ActivityTimeline message={msg} />}
                   {msg.role === "assistant" && <GeneratedFiles message={msg} />}
                 </div>
