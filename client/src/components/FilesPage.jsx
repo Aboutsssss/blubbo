@@ -1,4 +1,5 @@
 import { openReview } from "../reviewEvents.js";
+import { openSidePreview, canPreview } from "../previewEvents.js";
 
 import React, { useEffect, useRef, useState } from "react";
 import { FileActions, FilePreview } from "./GeneratedFiles.jsx";
@@ -109,6 +110,7 @@ export default function FilesPage({ onToast }) {
                     {f.externalPath && <small className="generated-file-path" title={f.externalPath}>{f.externalPath}</small>}
                   </div>
                   <div className="file-actions">
+                    {!f.missing && canPreview(f.name) && <button type="button" className="icon-btn" title="侧边预览" aria-label={"侧边预览 " + f.name} onClick={() => openSidePreview({ fileId: f.id })}><FileText size={14}/></button>}
                     {f.externalPath ? <FileActions file={f} /> : <a className="icon-btn" href={"/api/files/" + f.id + "/content?download=1"} title="下载" aria-label="下载"><Download size={14}/></a>}
                     <button className="icon-btn danger" title="删除" aria-label="删除" onClick={async () => {
                       if (!window.confirm(f.externalPath ? "从资料库移除「" + f.name + "」吗？原文件会保留。" : "确定删除「" + f.name + "」吗？")) return;

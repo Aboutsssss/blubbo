@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import FloatingLayer from "./FloatingLayer.jsx";
 import { openReview } from "../reviewEvents.js";
+import { openSidePreview } from "../previewEvents.js";
+import { Eye } from "lucide-react";
 import { Check, ChevronRight, Folder, FolderOpen, HardDrive, Pencil, Plus, ScanSearch, Search, Settings, Trash2, X } from "lucide-react";
 
 async function request(url, method = "GET", body) {
@@ -171,6 +173,7 @@ export default function ProjectPicker({ projects = [], currentProjectId, bots = 
             {!filtered.length && <div className="project-empty">{q ? "没有找到匹配的项目" : "还没有项目，创建一个项目并选择存放文件夹。"}</div>}
           </div>
           <div className="project-footer">
+            {current && current.folderPath && <button type="button" disabled={busy} onClick={() => { setOpen(false); openSidePreview({ projectId: current.id }); }}><Eye size={15} />预览项目文件</button>}
             {current && current.folderPath && <button type="button" disabled={busy} onClick={() => { setOpen(false); openReview({ projectId: current.id }); }}><ScanSearch size={15} />审查当前项目</button>}
             <button type="button" onClick={() => edit()} disabled={busy}><Plus size={15} />新建项目</button>
             <button type="button" onClick={() => select(null)} disabled={busy}><X size={15} />不使用项目{!current && <Check size={14} style={{ marginLeft: "auto" }} />}</button>

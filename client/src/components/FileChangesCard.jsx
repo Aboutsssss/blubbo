@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { FileDiff, RotateCcw, History, ChevronDown, ChevronRight, Check, ScanSearch } from "lucide-react";
 import { openReview, reviewApi } from "../reviewEvents.js";
+import { openSidePreview, canPreview } from "../previewEvents.js";
 import { api } from "../api.js";
 
 let reviewSettingsPromise = null;
@@ -116,6 +117,7 @@ export function FileChangesCard({ conversationId, messageId, checkpoint, onRever
                     </span>
                     <span className="file-diff-path">{d.relPath || d.path}</span>
                     {d.summary && <span className="file-diff-summary">{d.summary}</span>}
+                    {ct !== "deleted" && canPreview(d.relPath || d.path) && (d.relPath || !/^([/\\]|[a-z]:)/i.test(d.path || "")) && <button type="button" className="btn-xs" onClick={() => openSidePreview({ conversationId, path: d.relPath || d.path })}>预览</button>}
                     {d.diff && (
                       <span className="file-diff-stats">
                         <span className="diff-add">+{d.diff.added}</span>

@@ -124,13 +124,14 @@ try {
 const xlsx=page.locator(".generated-file-chip").filter({hasText:"工资表.xlsx"});
  if(await xlsx.count()){
    await xlsx.locator(".generated-file-main").click();
-   await page.getByRole("dialog",{name:"预览 工资表.xlsx"}).getByText("张三").waitFor();
+    await page.getByRole("complementary",{name:"侧边预览"}).getByText("张三").waitFor();
    await page.screenshot({path:path.join(shots,"excel-preview.png")});
-   await page.getByRole("dialog",{name:"预览 工资表.xlsx"}).getByRole("button",{name:"关闭"}).click();
+   await page.getByRole("button",{name:"关闭侧边预览"}).click();
    await page.locator(".generated-file-chip").filter({hasText:"项目说明.pdf"}).locator(".generated-file-main").click();
-   await sleep(1500);
+    await page.waitForFunction(() => (document.querySelector(".sp-pdf-text")?.textContent || "").replace(/\s/g,"").includes("中文PDF"));
+   await page.locator(".sp-pdf-page canvas").waitFor();
    await page.screenshot({path:path.join(shots,"pdf-preview.png")});
-   await page.getByRole("dialog",{name:"预览 项目说明.pdf"}).getByRole("button",{name:"关闭"}).click();
+   await page.getByRole("button",{name:"关闭侧边预览"}).click();
  }
 
  await page.getByRole("button",{name:"打开设置"}).click();

@@ -9,6 +9,8 @@ import {
   Settings, Plus, Moon, Sun, Radio, Bot, Clock, X
 } from "lucide-react";
 import { req } from "./workspace/common.jsx";
+import { Eye } from "lucide-react";
+import { openSidePreview } from "../previewEvents.js";
 
 const NAV = [
   { id:"chat", label:"对话", items:[
@@ -99,6 +101,7 @@ export function AppHeader({
       </div>}
     </div>
     <div className="app-header-right">
+      <button className="icon-btn header-preview-btn" type="button" title="侧边预览" aria-label="侧边预览" onClick={()=>openSidePreview({toggle:true})}><Eye size={16}/><span>预览</span></button>
       <button className={"icon-btn "+(sound?"sound-on":"")} title={sound?"关闭自动朗读回复":"开启自动朗读回复"} aria-pressed={sound} onClick={onToggleSound}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>}</button>
       <button className="icon-btn" title="本地用户" aria-label="本地用户" onClick={()=>setMenu(menu==="user"?null:"user")}><UserAvatar size={18} fallback={<CircleUserRound size={16}/>}/></button>
       <button className="icon-btn" title="打开设置" aria-label="打开设置" onClick={()=>onOpenSettings("general")}><Settings size={16}/></button>

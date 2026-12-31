@@ -12,6 +12,7 @@
     "test:dialogs": "node dev/nested-dialogs-test.js",
     "test:activity": "node dev/activity-test.js",
     "test:e2e": "node dev/e2e-test.js",
+    "test:preview": "node dev/preview-test.mjs",
     "test:updates": "node dev/update-test.mjs",
     "test:costs": "node dev/cost-test.mjs",
     "test:context": "node dev/context-test.mjs",

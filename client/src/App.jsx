@@ -1,3 +1,4 @@
+import SidePreview from "./components/SidePreview.jsx";
 import { canDismiss } from "./layers.js";
 import { emptyActivity, reduceActivity } from "./components/ActivityTimeline.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -579,6 +580,27 @@ export default function App() {
     // The review closes once the fix is handed off; the conversation displays the running turn.
     void handleSendMessage({ content: detail.content, images: [], attachments: [], mentions: [], mode: "chat", planMode: false, modelId: target.modelId || undefined, targetConversation: target });
   };
+  const previewBridge = useRef(null);
+  previewBridge.current = async (detail) => {
+    if (streaming) throw new Error("当前对话仍在生成回复，请等待完成或停止后再让 Bot 修改");
+    let target;
+    if (detail.context?.conversationId) {
+      target = await api.getConversation(detail.context.conversationId);
+      await handleSelectConv(target.id);
+    } else {
+      target = await handleNewConv(null, { projectId: detail.context?.projectId || null });
+      detail.onConversation?.(target.id);
+    }
+    setView("chat");
+    setSettingsOpen(false);
+    const full = await api.getConversation(target.id);
+    void handleSendMessage({ content: detail.content, images: [], attachments: [], mentions: [], mode: "chat", planMode: false, modelId: full.modelId || undefined, targetConversation: full });
+  };
+  const previewAppContext = useRef(null);
+  previewAppContext.current = {
+    conversationId: activeConv?.id || undefined,
+    projectId: activeConv ? (activeConv.projectId || undefined) : (currentProjectId || undefined)
+  };
   const reviewContext = useRef(null);
   reviewContext.current = { activeConv, currentProjectId, projects, activeBotId, selectedModelId };
   useEffect(() => {
@@ -623,6 +645,35 @@ export default function App() {
     window.addEventListener("blubbo-review-changed", changed);
     return () => window.removeEventListener("blubbo-review-changed", changed);
   }, [activeConvId, searchQuery]);
+
+  const previewConversationId = activeConvId || "";
+  useEffect(() => {
+    const c = previewAppContext.current || {};
+    window.dispatchEvent(new CustomEvent("blubbo-preview-context", { detail: c }));
+  }, [previewConversationId, currentProjectId, activeConv?.id]);
+  useEffect(() => {
+    const open = (e) => {
+      const d = e.detail;
+      if (!d) return;
+      const c = previewAppContext.current || {};
+      if (d.projectId && !d.conversationId && c.projectId === d.projectId && c.conversationId) d.conversationId = c.conversationId;
+      if (d.projectId && d.conversationId) delete d.projectId;
+      if (!d.conversationId && !d.projectId) {
+        if (c.conversationId) d.conversationId = c.conversationId;
+        else if (c.projectId) d.projectId = c.projectId;
+      }
+    };
+    const edit = (e) => { if (e.detail) e.detail.promise = previewBridge.current(e.detail); };
+    const get = (e) => { Object.assign(e.detail, previewAppContext.current || {}); };
+    window.addEventListener("blubbo-side-preview", open, true);
+    window.addEventListener("blubbo-preview-edit", edit);
+    window.addEventListener("blubbo-preview-get-context", get);
+    return () => {
+      window.removeEventListener("blubbo-side-preview", open, true);
+      window.removeEventListener("blubbo-preview-edit", edit);
+      window.removeEventListener("blubbo-preview-get-context", get);
+    };
+  }, []);
 
   const handleStopStreaming = () => {
     if (activeConvId) api.stopTurn(activeConvId).catch(() => {});
@@ -1115,6 +1166,7 @@ export default function App() {
           }
         }}
       />
+      <SidePreview />
       <ConversationActions onDelete={deleteConversationById} onError={showToast} />
       {toast && <div className="toast">{toast}</div>}
     </div>

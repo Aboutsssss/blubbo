@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { openSidePreview, canPreview } from "../previewEvents.js";
 import { Download, ExternalLink, FileText, FolderOpen, FileX, X } from "lucide-react";
 
 export function fmtFileSize(n) {
@@ -95,7 +96,10 @@ export function FilePreview({ file, onClose }) {
           </div> :
           <pre className="file-text">{data ? (data.text || data.error || (data.unsupported ? "此文件类型暂不支持预览，可打开或下载查看。" : "（没有可提取的文本）")) : "正在加载预览…"}</pre>}
       </>}
-      <div className="generated-file-preview-actions"><FileActions file={current} /></div>
+      <div className="generated-file-preview-actions"><FileActions file={current} />{!current.missing && !error && canPreview(name) && <button type="button" className="btn btn-sm" onClick={() => {
+          openSidePreview({ fileId: id, ...(current.conversationId ? { conversationId: current.conversationId } : {}) });
+          onClose();
+        }}>在侧边打开</button>}</div>
     </div>
   </div>;
 }
@@ -138,7 +142,7 @@ export default function GeneratedFiles({ message, activity }) {
       {initial.map((f) => {
         const cur = { ...f, ...(fresh[f.fileId] || {}), id: f.fileId, path: f.path };
         return <div key={f.fileId} className={"generated-file-chip" + (cur.missing ? " missing" : "")} data-file-id={f.fileId}>
-          <button type="button" className="generated-file-main" onClick={() => setPreview(cur)} title={f.path}>
+          <button type="button" className="generated-file-main" onClick={() => { if (!cur.missing && canPreview(cur.name)) openSidePreview({ fileId: f.fileId }); else setPreview(cur); }} title={f.path}>
             {cur.missing ? <FileX size={17} /> : <FileText size={17} />}
             <span><strong>{cur.name}</strong><small>{cur.missing ? "文件已删除或移动" : fmtFileSize(cur.size) + (f.change === "modified" ? " · 已修改" : "")}</small></span>
           </button>
