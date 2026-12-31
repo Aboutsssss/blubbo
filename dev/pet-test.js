@@ -154,7 +154,15 @@ try {
   await input.fill("Blubbo，你好呀！");
   await input.press("Enter");
   await dialog.locator(".pet-streaming").filter({ hasText: reply.slice(0, 12) }).waitFor();
-  assert.equal((await dialog.locator(".pet-streaming").innerText()).trim(), reply.slice(0, 12), "partial reply should stream before completion");
+  assert.equal((await dialog.locator(".pet-streaming").evaluate((el) => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll(".activity-timeline").forEach((timeline) => timeline.remove());
+    document.body.appendChild(copy);
+    const text = copy.innerText;
+    copy.remove();
+    return text;
+  })).trim(), reply.slice(0, 12), "partial reply should stream before completion");
+  assert.equal((await dialog.locator(".pet-streaming .activity-live-status").innerText()).trim(), "正在搞定");
   await dialog.locator(".pet-streaming").waitFor({ state: "detached" });
   assert.equal(await dialog.locator(".pet-msg.from-bot").last().innerText(), reply);
   await input.fill("再陪我一会儿吧");

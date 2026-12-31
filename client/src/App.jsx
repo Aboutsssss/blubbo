@@ -1,3 +1,5 @@
+import { canDismiss } from "./layers.js";
+import { emptyActivity, reduceActivity } from "./components/ActivityTimeline.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ConversationActions, { conversationMenu, ARCHIVED_EVENT } from "./components/ConversationActions.jsx";
 import { api, sendChatMessage } from "./api.js";
@@ -93,6 +95,7 @@ export default function App() {
   const [streaming, setStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [streamingTools, setStreamingTools] = useState([]);
+  const [streamingActivity, setStreamingActivity] = useState(emptyActivity);
   const refreshPolling = useRef(null);
   const streamingPolling = useRef(false);
   const abortRef = useRef(null);
@@ -444,6 +447,8 @@ export default function App() {
     setStreaming(true);
     setStreamingText("");
     setStreamingTools([]);
+    setStreamingActivity(emptyActivity());
+    setMediaProgress(null);
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -460,6 +465,7 @@ export default function App() {
           onDelta({ text }) {
             setStreamingText((prev) => prev + text);
           },
+          onActivity(data) { setStreamingActivity((prev) => reduceActivity(prev, data)); },
           onToolStart(tc) {
             setStreamingTools((prev) => [...prev, { ...tc, status: "running" }]);
           },
@@ -556,7 +562,7 @@ export default function App() {
         e.preventDefault();
         setSearchOpen((v) => !v);
       }
-      if (e.key === "Escape") setSearchOpen(false);
+      if (e.key === "Escape" && canDismiss(".search-overlay")) setSearchOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -564,7 +570,7 @@ export default function App() {
 
   useEffect(() => {
     if (!settingsOpen) return;
-    const onKey = (e) => { if (e.key === "Escape") setSettingsOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape" && canDismiss(".settings-modal-backdrop")) setSettingsOpen(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [settingsOpen]);
@@ -825,6 +831,7 @@ export default function App() {
           streaming={streaming}
           streamingText={streamingText}
           streamingTools={streamingTools}
+          streamingActivity={streamingActivity}
           onSendMessage={handleSendMessage}
           onStopStreaming={handleStopStreaming}
           onOpenMobileMenu={() => setMobileSidebarOpen((v) => !v)}

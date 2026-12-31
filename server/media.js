@@ -193,6 +193,25 @@ export function resolveMediaModel(kind, bot, explicitId) {
   return models.find((m) => modelTypeOf(m) === want) || null;
 }
 
+// Older saved models may keep the display name of a previously selected preset.
+export function mediaModelLabel(model) {
+  if (!model) return "";
+  const display = String(model.displayName || "").trim();
+  const actual = String(model.modelName || "").trim();
+  if (!actual) return display;
+  if (!display) return actual;
+  const kind = modelTypeOf(model);
+  const suffix = display.match(/\(([^()]+)\)\s*$/);
+  const printed = suffix ? suffix[1].trim() : "";
+  const staleId = printed && printed !== actual && /^[a-zA-Z][a-zA-Z0-9_.:/-]*$/.test(printed) && /[\d-]/.test(printed);
+  const staleChat = kind !== "chat" && /对话/.test(display);
+  if (staleId || staleChat) {
+    const provider = String(model.providerName || "").trim();
+    return (provider ? provider + " " : "") + (kind === "video" ? "生视频" : kind === "image" ? "生图" : "对话") + " (" + actual + ")";
+  }
+  return display.includes(actual) ? display : display + " (" + actual + ")";
+}
+
 export function resolveVisionModel(bot, current) {
   const models = getModels();
   const settings = getSettings();
@@ -229,6 +248,7 @@ async function saveImageResult(item, model, meta) {
 
 export async function generateImage({ prompt, model, size, meta = {}, signal }) {
   if (!model) throw new Error("没有可用的生图模型，请先在设置 → 模型中添加生图模型");
+  if (modelTypeOf(model) !== "image") throw new Error("所选模型不是生图模型，请在设置 → 模型中选择生图模型");
   if (!String(prompt || "").trim()) throw new Error("请输入生图提示词");
   const problem = baseUrlProblem(model);
   if (problem) throw problem;
@@ -393,6 +413,7 @@ async function fetchVideoResult(model, jobId, pollJson, submitJson) {
 
 export async function generateVideo({ prompt, model, seconds, size, meta = {}, onProgress, signal, pollIntervalMs = 2000, timeoutMs = 15 * 60 * 1000 }) {
   if (!model) throw new Error("没有可用的生视频模型，请先在设置 → 模型中添加生视频模型");
+  if (modelTypeOf(model) !== "video") throw new Error("所选模型不是生视频模型，请在设置 → 模型中选择生视频模型");
   if (!String(prompt || "").trim()) throw new Error("请输入生视频提示词");
   const problem = baseUrlProblem(model);
   if (problem) throw problem;

@@ -5,7 +5,7 @@ import path from "node:path";
 import {
   listFiles, getFile, saveFileBuffer, deleteFile, readFileBuffer, parseDataUrl, extractText, fileDiskPath, updateFileMeta
 } from "./files.js";
-import { generateImage, generateVideo, resolveMediaModel, MEDIA_PRESETS, mediaAttachment, modelTypeOf } from "./media.js";
+import { generateImage, generateVideo, resolveMediaModel, mediaModelLabel, MEDIA_PRESETS, mediaAttachment, modelTypeOf } from "./media.js";
 import { getModels, getBots } from "./store.js";
 import { DATA_DIR, readJson, writeJson } from "./store.js";
 
@@ -87,10 +87,10 @@ export function registerLibraryRoutes(app) {
     try {
       if (kind === "image") {
         const files = await generateImage({ prompt: body.prompt, size: body.size, model, meta: { botId: bot?.id || null, conversationId: body.conversationId || null } });
-        return res.json({ kind, modelName: model?.displayName, media: files.map(mediaAttachment), files });
+        return res.json({ kind, modelName: mediaModelLabel(model), media: files.map(mediaAttachment), files });
       }
       const file = await generateVideo({ prompt: body.prompt, seconds: body.seconds, model, meta: { botId: bot?.id || null }, pollIntervalMs: 1500 });
-      res.json({ kind, modelName: model?.displayName, media: [mediaAttachment(file)], files: [file] });
+      res.json({ kind, modelName: mediaModelLabel(model), media: [mediaAttachment(file)], files: [file] });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }

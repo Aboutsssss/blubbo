@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { marked } from "marked";
 import { Plus, Send, Square, Pencil, Trash2 } from "lucide-react";
 import BotAvatar from "../BotAvatar.jsx";
+import ActivityTimeline, { Shimmer, emptyActivity, reduceActivity } from "../ActivityTimeline.jsx";
 import { conversationMenu, requestDeleteConversation, onConversationDeleted, archiveConversation, ARCHIVED_EVENT } from "../ConversationActions.jsx";
 import { req, useResource, Header, Empty, ErrorBox } from "./common.jsx";
 
@@ -52,7 +53,7 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
     return () => clearInterval(t);
   }, [group?.running, live, r.reload]);
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [group?.messages?.length, live?.text, selected]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [group?.messages?.length, live?.text, live?.activity?.steps?.length, selected]);
 
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -111,6 +112,8 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
               setLive({ groupId:id, botId:data.botId, text:"", tools:[] });
             } else if (event === "delta") {
               setLive((p) => ({ ...p, text:(p?.text || "") + data.text }));
+            } else if (event === "activity") {
+              setLive((p) => ({ ...p, activity: reduceActivity(p?.activity || emptyActivity(), data) }));
             } else if (event === "tool_call_start") {
               setLive((p) => ({ ...p, tools:[...(p?.tools || []), data] }));
             } else if (event === "tool_call_result") {
@@ -203,14 +206,14 @@ export default function GroupsPage({ bots, initialGroupId, onChanged, onActiveGr
                 {m.role==="assistant" && <BotAvatar bot={b || {id:m.botId}} size={30}/>}
                 <div className="group-message-content">
                   <div className="ws-muted">{m.role==="user"?"我":(b?.name || m.botName || "智能体")}</div>
-                  {!!m.toolCalls?.length && <details className="ws-muted"><summary>{m.toolCalls.length} 次工具调用</summary>{m.toolCalls.map((t,i)=><pre className="tool-pre" key={i}>{t.name+"\n"+JSON.stringify(t.result,null,2)}</pre>)}</details>}
                   {m.error ? <div className="msg-bubble group-bot-error" role="alert">回复失败：{m.error}</div> : m.role==="user"?<div className="msg-bubble ws-pre">{m.content}</div>:<div className="msg-bubble markdown-body" dangerouslySetInnerHTML={{__html:marked.parse(m.content||"")}}/>}
+                  {m.role==="assistant" && <ActivityTimeline message={m}/>}
                 </div>
               </div>;
             })}
             {live && live.groupId===group.id && <div className="group-message assistant">
               {live.botId && <BotAvatar bot={bots.find(b=>b.id===live.botId)} size={30}/>}
-              <div className="group-message-content"><div className="ws-muted">{bots.find(b=>b.id===live.botId)?.name || "正在处理…"}</div><div className="msg-bubble ws-pre">{live.text || (live.tools.length ? "正在调用工具："+live.tools.map(t=>t.name).join("、") : "思考中…")}</div></div>
+              <div className="group-message-content"><div className="ws-muted">{bots.find(b=>b.id===live.botId)?.name || "正在处理…"}</div>{live.text && <div className="msg-bubble ws-pre">{live.text}</div>}<ActivityTimeline live activity={live.activity}/></div>
             </div>}
             {groupApproval && groupApproval.groupId === group.id && <div className="group-approval" role="alertdialog" aria-label="群聊操作确认">
               <div>{groupApproval.summary || "需要你的批准"}</div>

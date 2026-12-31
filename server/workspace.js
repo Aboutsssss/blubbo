@@ -167,7 +167,7 @@ export function registerWorkspaceRoutes(app) {
   app.get("/api/workspace/status", (_req, res) => {
     const tasks = list("tasks");
     res.json({
-      ok: true, version: "1.0.0",
+      ok: true, version: "1.0.1",
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       runningTasks: runningTasks.size,
       scheduledTasks: tasks.filter((t) => t.enabled && !t.completed && t.nextRunAt).length

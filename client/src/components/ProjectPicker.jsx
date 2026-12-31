@@ -181,13 +181,12 @@ export default function ProjectPicker({ projects = [], currentProjectId, bots = 
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { setMode(form.id ? "manage" : "list"); setError(""); }}>取消</button>
           </div>
           <label>项目名称
-            <input autoFocus className="text-input" value={form.name} maxLength={80} required placeholder="例如：宠物用品店铺"
+            <input autoFocus className="text-input" value={form.name} maxLength={80} required
               onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
           <div className="project-field"><label htmlFor="project-folder-path">存放文件夹</label>
             <div className="project-path-input">
               <input id="project-folder-path" className="text-input" required value={form.folderPath}
-                placeholder={platform === "win32" ? "例如 D:\\work\\shop" : "输入或粘贴文件夹的绝对路径"}
                 onChange={(e) => { setForm({ ...form, folderPath: e.target.value, createFolder: false }); setMissing(false); setError(""); }} />
               <button type="button" className="btn" onClick={openBrowser} disabled={busy}><FolderOpen size={14} />浏览</button>
             </div>
@@ -195,7 +194,7 @@ export default function ProjectPicker({ projects = [], currentProjectId, bots = 
           <label className="project-checkbox"><input type="checkbox" checked={form.createFolder}
             onChange={(e) => { setForm({ ...form, createFolder: e.target.checked }); setError(""); }} />如果文件夹不存在，则创建它</label>
           <label>项目说明（可选）
-            <textarea className="text-input" rows={2} maxLength={2000} value={form.description} placeholder="这个项目要做什么"
+            <textarea className="text-input" rows={2} maxLength={2000} value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </label>
           <label>默认 Bot（可选）

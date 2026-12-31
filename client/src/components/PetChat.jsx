@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import ActivityTimeline, { Shimmer, emptyActivity, reduceActivity } from "./ActivityTimeline.jsx";
 import { conversationMenu, onConversationDeleted } from "./ConversationActions.jsx";
 
 async function json(url, options) {
@@ -16,6 +17,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
   const [error, setError] = useState("");
   const [approval, setApproval] = useState(null);
   const [tool, setTool] = useState("");
+  const [activity, setActivity] = useState(emptyActivity);
   const busyRef = useRef(false);
   const convRef = useRef(null);
   const listRef = useRef(null);
@@ -79,7 +81,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, stream, approval, visible]);
+  }, [messages.length, stream, approval, visible, activity.steps.length]);
 
   const send = async () => {
     const message = draft.trim();
@@ -99,6 +101,7 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
       setDraft("");
       setConv((c) => ({ ...c, messages: [...(c?.messages || []), { id: "local-" + Date.now(), role: "user", content: message }] }));
       setStream("");
+      setActivity(emptyActivity());
       const res = await fetch("/api/conversations/" + id + "/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -122,7 +125,8 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
         if (!lines.length) return;
         let data;
         try { data = JSON.parse(lines.join("\n")); } catch { return; }
-        if (event === "delta") { setStream((s) => (s || "") + (data.text || "")); setTool(""); }
+        if (event === "activity") setActivity((prev) => reduceActivity(prev, data));
+        else if (event === "delta") { setStream((s) => (s || "") + (data.text || "")); setTool(""); }
         else if (event === "tool_call_start") setTool("正在使用工具：" + (data.name || "工具"));
         else if (event === "tool_call_result") setTool("");
         else if (event === "approval_request") setApproval(data);
@@ -196,9 +200,13 @@ export default function PetChat({ bot, visible, onClose, onOpenFull, onChanged }
           <div key={m.id} className={"pet-msg " + (m.role === "user" ? "from-user" : "from-bot")}>
             {typeof m.content === "string" ? m.content : ""}
             {Array.isArray(m.media) && m.media.filter((x) => x.kind === "image" && x.url).map((x, i) => <img key={i} src={x.url} alt={x.name || "图片"} />)}
+            {m.role === "assistant" && <ActivityTimeline message={m} compact />}
           </div>
         ))}
-        {stream !== null && <div className="pet-msg from-bot pet-streaming">{stream || tool || "正在想…"}</div>}
+        {stream !== null && <div className="pet-msg from-bot pet-streaming">
+          {stream ? stream : <Shimmer>{activity.status || tool || "正在思考"}</Shimmer>}
+          <ActivityTimeline live activity={activity} compact hideStatus={!stream} />
+        </div>}
         {approval && (
           <div className="pet-approval">
             <div>{approval.summary || "需要你的批准"}</div>

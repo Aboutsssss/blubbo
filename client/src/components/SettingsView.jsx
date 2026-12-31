@@ -35,6 +35,15 @@ const PROVIDER_PRESETS = [
 ];
 
 
+function automaticModelName(prev) {
+  const name = String(prev.displayName || "").trim();
+  if (!name || name === prev.modelName) return true;
+  if (PROVIDER_PRESETS.some((p) => name === p.label + " (" + p.modelName + ")")) return true;
+  if (prev.modelName && name.endsWith(" (" + prev.modelName + ")")) return true;
+  return ["OpenAI 生图", "xAI 生图", "SiliconFlow 生图", "OpenAI 视频", "Replicate 视频", "fal 视频", "通用视频任务"].includes(name)
+    || /^火山方舟.*(?:对话|生图|生视频)/.test(name);
+}
+
 export default function SettingsView({
   tab,
   primaryBotId,
@@ -89,7 +98,15 @@ export default function SettingsView({
   const pickDetected = (m) => {
     setModelForm((prev) => {
       const next = { ...prev, modelName: m.id };
-      if (!prev.displayName) next.displayName = m.id;
+      if (automaticModelName(prev)) {
+        if (!prev.displayName || prev.displayName === prev.modelName) next.displayName = m.id;
+        else if (m.kind === "image" || m.kind === "video") {
+          const provider = prev.providerName || "";
+          next.displayName = (provider ? provider + " " : "") + (m.kind === "image" ? "生图" : "生视频") + " (" + m.id + ")";
+        } else {
+          next.displayName = (prev.providerName || "模型") + " (" + m.id + ")";
+        }
+      }
       const ark = /volces\.com/i.test(prev.baseUrl || "");
       if (m.kind === "image") { next.modelType = "image"; next.mediaFormat = ark || /seedream/i.test(m.id) ? "ark-images" : "openai-images"; }
       else if (m.kind === "video") { next.modelType = "video"; next.mediaFormat = ark || /seedance/i.test(m.id) ? "ark-video" : "openai-videos"; }
@@ -151,7 +168,7 @@ export default function SettingsView({
     setSkillDetail(sk);
     try {
       const res = await fetch("/api/skills/" + encodeURIComponent(sk.id));
-      if (res.ok) setSkillDetail(await res.json());
+      if (res.ok) { const full = await res.json(); setSkillDetail((current) => current && current.id === sk.id ? full : current); }
     } catch {}
   };
   const skillFileRef = useRef(null);
@@ -351,7 +368,9 @@ export default function SettingsView({
                             onClick={() =>
                               setModelForm((prev) => ({
                                 ...prev,
-                                displayName: prev.displayName || `${p.label} (${p.modelName})`,
+                                displayName: automaticModelName(prev) ? `${p.label} (${p.modelName})` : prev.displayName,
+                                modelType: "chat",
+                                mediaFormat: "",
                                 providerType: p.providerType,
                                 providerName: p.providerName,
                                 baseUrl: p.baseUrl,
@@ -378,7 +397,7 @@ export default function SettingsView({
                           ["通用视频任务", "video", "generic-async", "Custom", "https://example.com/v1", "video-model"]
                         ].map(([label, modelType, mediaFormat, providerName, baseUrl, modelName]) => (
                           <button key={label} type="button" className="btn btn-sm" onClick={() => setModelForm((prev) => ({
-                            ...prev, displayName: prev.displayName || label, providerType: "openai", providerName, baseUrl, modelName, modelType, mediaFormat
+                            ...prev, displayName: automaticModelName(prev) ? label : prev.displayName, providerType: "openai", providerName, baseUrl, modelName, modelType, mediaFormat
                           }))}>{label}</button>
                         ))}
                       </div>
@@ -798,7 +817,7 @@ export default function SettingsView({
                 </div>
 
                 {showSkillForm && (
-                  <form className="card" onSubmit={saveSkillForm} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <form className="card skill-edit-form" onSubmit={saveSkillForm} ref={(el) => { if (el && !el.dataset.revealed) { el.dataset.revealed = "1"; requestAnimationFrame(() => el.isConnected && el.scrollIntoView({ block: "nearest" })); } }} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                     <strong>{skillForm.id ? `编辑技能: ${skillForm.id}` : "新建 SKILL.md 技能"}</strong>
                     <div className="form-grid">
                       <div className="form-field">

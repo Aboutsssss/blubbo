@@ -1,4 +1,5 @@
 import RecycleBin from "./RecycleBin.jsx";
+import ImportFolderPicker from "./ImportFolderPicker.jsx";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
@@ -206,6 +207,7 @@ function BackupCard() {
   const [msg, setMsg] = useState("");
   const [folder, setFolder] = useState("");
   const [folderMsg, setFolderMsg] = useState("");
+  const [browseImport, setBrowseImport] = useState(false);
   const importFolder = async () => {
     if (!folder.trim()) { setFolderMsg("请先填写旧版本文件夹的路径。"); return; }
     if (!window.confirm("导入会用旧文件夹里的数据替换当前数据（当前数据会先自动备份一份），确定继续吗？")) return;
@@ -240,8 +242,10 @@ function BackupCard() {
     </Row>
     <Row label="从旧文件夹导入" hint="以前用 启动Blubbo.bat 或 ZIP 版运行过？填写旧的 Blubbo / agent-studio 文件夹路径（里面有 data 文件夹），例如 D:\agent-studio。">
       <input className="text-input" style={{ width: 260 }} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="例如 D:\agent-studio" />
+      <button type="button" className="btn" onClick={() => setBrowseImport(true)}>浏览</button>
       <button className="btn" onClick={importFolder}>导入</button>
     </Row>
+    {browseImport && <ImportFolderPicker initialPath={folder} onClose={() => setBrowseImport(false)} onSelect={(p) => { setFolder(p); setFolderMsg(""); setBrowseImport(false); }} />}
     {folderMsg && <p className="ws-muted">{folderMsg}</p>}
     {msg && <p className="ws-muted">{msg}</p>}
   </Card>;

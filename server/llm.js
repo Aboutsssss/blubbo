@@ -79,7 +79,7 @@ function openaiUsage(u) {
   return { promptTokens, completionTokens, totalTokens: Number(u.total_tokens ?? promptTokens + completionTokens) };
 }
 
-async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, temperature, reasoningEffort, signal, onDelta, onUsage }) {
+async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, temperature, reasoningEffort, signal, onDelta, onUsage, onReasoning }) {
   const baseUrl = String(model.baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
   const url = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
   const supportsVision = Boolean(model.capabilities?.vision);
@@ -151,6 +151,8 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
     if (data.usage) onUsage?.(openaiUsage(data.usage));
     const choice = data.choices?.[0];
     const text = typeof choice?.message?.content === "string" ? choice.message.content : Array.isArray(choice?.message?.content) ? choice.message.content.map((p) => typeof p === "string" ? p : p?.text || "").join("") : "";
+    if (typeof choice?.message?.reasoning_content === "string" && choice.message.reasoning_content) onReasoning?.(choice.message.reasoning_content);
+    else if (typeof choice?.message?.reasoning === "string" && choice.message.reasoning) onReasoning?.(choice.message.reasoning);
     if (text && onDelta) onDelta(text);
     const tc = (choice?.message?.tool_calls || []).map((c) => ({
       id: c.id || `call_${Math.random().toString(36).slice(2, 8)}`,
@@ -178,7 +180,12 @@ async function streamOpenAi({ forcedTool, model, systemPrompt, messages, tools, 
     if (!choice) continue;
     if (choice.finish_reason) finishReason = choice.finish_reason;
     const delta = choice.delta || {};
-    if (typeof delta.reasoning_content === "string") reasoningContent += delta.reasoning_content;
+    if (typeof delta.reasoning_content === "string") {
+      reasoningContent += delta.reasoning_content;
+      if (delta.reasoning_content) onReasoning?.(delta.reasoning_content);
+    } else if (typeof delta.reasoning === "string" && delta.reasoning) {
+      onReasoning?.(delta.reasoning);
+    }
     if (typeof delta.content === "string" && delta.content.length > 0) {
       content += delta.content;
       if (onDelta) onDelta(delta.content);
@@ -257,7 +264,7 @@ function buildAnthropicMessages(messages, supportsVision) {
   return out;
 }
 
-async function streamAnthropic({ forcedTool, model, systemPrompt, messages, tools, temperature, signal, onDelta, onUsage }) {
+async function streamAnthropic({ forcedTool, model, systemPrompt, messages, tools, temperature, signal, onDelta, onUsage, onReasoning }) {
   const baseUrl = String(model.baseUrl || "https://api.anthropic.com/v1").replace(/\/+$/, "");
   const url = baseUrl.endsWith("/messages") ? baseUrl : `${baseUrl}/messages`;
   const supportsVision = Boolean(model.capabilities?.vision);
@@ -330,7 +337,9 @@ async function streamAnthropic({ forcedTool, model, systemPrompt, messages, tool
         argumentsRaw: ""
       });
     } else if (ev.type === "content_block_delta") {
-      if (ev.delta?.type === "text_delta" && ev.delta.text) {
+      if (ev.delta?.type === "thinking_delta" && ev.delta.thinking) {
+        onReasoning?.(ev.delta.thinking);
+      } else if (ev.delta?.type === "text_delta" && ev.delta.text) {
         content += ev.delta.text;
         if (onDelta) onDelta(ev.delta.text);
       } else if (ev.delta?.type === "input_json_delta" && toolBlocks.has(ev.index)) {

@@ -1,3 +1,4 @@
+import { canDismiss } from "../layers.js";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, RotateCw, X } from "lucide-react";
 
@@ -49,7 +50,7 @@ export default function BrowserViewer({ bot, onClose }) {
   }, [bot?.id]);
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    const onKey = (e) => { if (e.key === "Escape" && canDismiss(".browser-viewer-backdrop")) onClose?.(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);

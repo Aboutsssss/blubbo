@@ -27,69 +27,7 @@ import {
 
 marked.setOptions({ breaks: true, gfm: true });
 
-import PetProgressCard from "./PetProgressCard.jsx";
-
-function ToolCallCard({ tool }) {
-  if (tool.result?.petCard) return <PetProgressCard card={tool.result.petCard} />;
-  const [expanded, setExpanded] = useState(false);
-  const sourceLabel =
-    tool.source === "mcp" ? "MCP" :
-    tool.source === "plugin" ? "插件" :
-    tool.source === "skill" ? "技能" : tool.source === "memory" ? "记忆" : tool.source === "browser" ? "本地浏览器" : "工具";
-
-  const sourceBadgeClass =
-    tool.source === "mcp" ? "badge-accent" :
-    tool.source === "plugin" ? "badge-success" :
-    tool.source === "skill" ? "badge-warning" : "";
-
-  const isRunning = tool.status === "running";
-
-  return (
-    <div className="tool-card">
-      <div className="tool-card-header" onClick={() => setExpanded((v) => !v)}>
-        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <span className={`badge ${sourceBadgeClass}`}>{sourceLabel}</span>
-        <span style={{ fontWeight: 600 }}>{tool.name}</span>
-        {tool.sourceName && (
-          <span style={{ color: "var(--text-dim)", fontSize: 11.5 }}>({tool.sourceName})</span>
-        )}
-        <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5 }}>
-          {tool.durationMs > 0 && (
-            <span style={{ color: "var(--text-dim)", fontSize: 11 }}>{tool.durationMs}ms</span>
-          )}
-          {isRunning ? (
-            <Loader2 size={14} style={{ color: "var(--accent)" }} />
-          ) : tool.isError ? (
-            <XCircle size={14} style={{ color: "var(--danger)" }} />
-          ) : (
-            <CheckCircle2 size={14} style={{ color: "var(--success)" }} />
-          )}
-        </span>
-      </div>
-      {expanded && (
-        <div className="tool-card-body">
-          <div>
-            <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 4 }}>调用参数</div>
-            <pre className="tool-pre">{JSON.stringify(tool.arguments || {}, null, 2)}</pre>
-          </div>
-          {!isRunning && (
-            <div>
-              <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 4 }}>返回结果</div>
-              <pre className="tool-pre">
-                {typeof tool.result === "string"
-                  ? tool.result
-                  : JSON.stringify(tool.result ?? null, null, 2)}
-              </pre>
-              {tool.result && typeof tool.result === "object" && tool.result.screenshotUrl && (
-                <img className="computer-shot" src={tool.result.screenshotUrl} alt="屏幕截图" />
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+import ActivityTimeline, { Shimmer } from "./ActivityTimeline.jsx";
 
 export default function ChatView({
   floatingNav = null,
@@ -102,6 +40,7 @@ export default function ChatView({
   streaming,
   streamingText,
   streamingTools,
+  streamingActivity,
   onSendMessage,
   onStopStreaming,
   onOpenSettings,
@@ -199,7 +138,7 @@ export default function ChatView({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [conversation?.messages?.length, streamingText, streamingTools?.length]);
+  }, [conversation?.messages?.length, streamingText, streamingTools?.length, streamingActivity?.steps?.length]);
 
   const readFilesAsImages = async (fileList) => {
     const all = Array.from(fileList || []);
@@ -323,13 +262,6 @@ export default function ChatView({
                   <BotAvatar bot={bots?.find(b => b.id === msg.botId) || bot} size={34} />
                 </div>}
                 <div className="msg-body">
-                  {msg.role === "assistant" && Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0 && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {msg.toolCalls.map((tc) => (
-                        <ToolCallCard key={tc.id} tool={tc} />
-                      ))}
-                    </div>
-                  )}
                   <div className="msg-bubble">
                     {Array.isArray(msg.images) && msg.images.length > 0 && (
                       <div className="msg-images">
@@ -380,6 +312,7 @@ export default function ChatView({
                       </span>
                     )}
                   </div>
+                  {msg.role === "assistant" && <ActivityTimeline message={msg} />}
                 </div>
               </div>
             ))}
@@ -388,13 +321,6 @@ export default function ChatView({
               <div className="msg-row assistant">
                 <div className="msg-avatar msg-avatar-bot"><BotAvatar bot={bot} size={34} /></div>
                 <div className="msg-body">
-                  {streamingTools.length > 0 && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {streamingTools.map((tc) => (
-                        <ToolCallCard key={tc.id} tool={tc} />
-                      ))}
-                    </div>
-                  )}
                   <div className="msg-bubble">
                     {streamingText ? (
                       <div
@@ -402,12 +328,10 @@ export default function ChatView({
                         dangerouslySetInnerHTML={{ __html: marked.parse(streamingText) }}
                       />
                     ) : (
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--text-muted)" }}>
-                        <Loader2 size={15} />
-                        <span>思考与调用工具中…</span>
-                      </div>
+                      <Shimmer>{streamingActivity?.status || "正在思考"}</Shimmer>
                     )}
                   </div>
+                  <ActivityTimeline live activity={streamingActivity} hideStatus={!streamingText} />
                 </div>
               </div>
             )}
@@ -591,6 +515,7 @@ export default function ChatView({
       {/* Fullscreen Image Lightbox */}
       {previewImage && (
         <div
+          className="image-lightbox"
           onClick={() => setPreviewImage(null)}
           style={{
             position: "fixed",
@@ -599,7 +524,6 @@ export default function ChatView({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            zIndex: 200,
             padding: 24
           }}
         >

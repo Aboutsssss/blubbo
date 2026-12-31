@@ -220,6 +220,7 @@ export default function PluginMarket({ onOpenConversation, bots }) {
               </dl>
               {item.unavailable && <p className="plugin-market-error">{item.unavailable}</p>}
               {oauthNote && <p className="ws-muted">{oauthNote}</p>}
+              {error && <p className="plugin-market-error" role="alert">{error}</p>}
               {item.auth === "oauth" && (item.fields || []).length > 0 && !item.connected && (
                 <button type="button" className="btn btn-sm" onClick={() => { setForm(item); setValues({}); }}>改用访问令牌</button>
               )}
@@ -240,7 +241,7 @@ export default function PluginMarket({ onOpenConversation, bots }) {
 
       {form && (
         <div className="plugin-dialog-backdrop" onClick={() => setForm(null)}>
-          <div className="plugin-dialog" onClick={(e) => e.stopPropagation()}>
+          <div className="plugin-dialog" role="dialog" aria-label={"连接 " + form.name} onClick={(e) => e.stopPropagation()}>
             <h3>连接 {form.name}</h3>
             <p>{form.description}</p>
             {(form.fields || []).map((f) => (
@@ -248,6 +249,7 @@ export default function PluginMarket({ onOpenConversation, bots }) {
                 <input type={f.secret ? "password" : "text"} placeholder={f.placeholder || ""} value={values[f.key] || ""} onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))} />
               </label>
             ))}
+            {error && <p className="plugin-market-error" role="alert">{error}</p>}
             <div className="plugin-dialog-actions">
               <button type="button" onClick={() => setForm(null)}>取消</button>
               <button type="button" className="primary" onClick={submitForm} disabled={busy === form.id}>连接</button>

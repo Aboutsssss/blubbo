@@ -89,7 +89,7 @@
 .file-meta strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-meta span { font-size: 11px; color: var(--text-dim); }
 .file-actions { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 8px 8px; }
-.file-lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 220; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.file-lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .file-lightbox-body { background: var(--bg-card); border-radius: 16px; padding: 16px; max-width: min(920px, 94vw); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .file-lightbox-body img, .file-lightbox-body video { max-width: 100%; max-height: 70vh; border-radius: 10px; }
 .file-text { white-space: pre-wrap; max-height: 60vh; overflow: auto; font-size: 13px; }
@@ -107,7 +107,7 @@
 .media-progress-label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
 .media-progress-bar { height: 6px; border-radius: 99px; background: rgba(127,127,127,.18); overflow: hidden; }
 .media-progress-bar span { display: block; height: 100%; background: #6d7cff; transition: width .3s; }
-.search-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 180; display: flex; justify-content: center; padding-top: 8vh; }
+.search-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: var(--z-modal); display: flex; justify-content: center; padding-top: 8vh; }
 .search-dialog { width: min(760px, 94vw); max-height: 78vh; overflow: auto; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border); box-shadow: var(--shadow); }
 @media (max-width: 980px) {
   .bot-panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; box-shadow: var(--shadow); }

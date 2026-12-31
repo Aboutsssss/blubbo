@@ -14,12 +14,13 @@ import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
 import { addLog, addMemory, addUsage, memoryPrompt, memorySettings } from "./monitor.js";
 import { saveFileBuffer, parseDataUrl, extractText, getFile, readFileBuffer } from "./files.js";
-import { generateImage, generateVideo, resolveMediaModel, resolveVisionModel, mediaAttachment, modelTypeOf } from "./media.js";
+import { generateImage, generateVideo, resolveMediaModel, mediaModelLabel, resolveVisionModel, mediaAttachment, modelTypeOf } from "./media.js";
 import { registerAgentTools, gateNetwork, listTree } from "./agent-tools.js";
 import { getProjects } from "./projects.js";
 import { registerBrowserTools } from "./browser-tools.js";
 import { registerComputerTools } from "./computer-use.js";
 import { resolveSlashCommands } from "./slash.js";
+import { createActivity } from "./activity.js";
 
 function estimateTokens(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value || "");
@@ -47,6 +48,17 @@ function buildSkillsPrompt(enabledSkills) {
 }
 
 const activeConversations = new Set();
+
+const TOOL_NAMES = {
+  run_command: "执行命令", read_file: "读取文件", write_file: "写入文件", list_dir: "查看目录",
+  web_search: "网页搜索", web_fetch: "读取网页", load_skill: "读取技能", save_memory: "保存记忆",
+  browser_open: "打开网页", browser_get_text: "读取网页", browser_click: "点击网页元素",
+  browser_type: "输入网页内容", browser_screenshot: "网页截图", browser_close: "关闭浏览器"
+};
+function toolDisplayName(name, fallback) {
+  const short = String(name || "").split("__").pop();
+  return TOOL_NAMES[name] || TOOL_NAMES[short] || fallback || name || "工具";
+}
 
 export async function runChatTurn(options) {
   const { conversationId, groupLock } = options;
@@ -299,27 +311,61 @@ async function executeChatTurn({
     });
   }
 
+  const activity = createActivity(sendEvent);
   const hasImageModel = Boolean(resolveMediaModel("image", bot));
   const hasVideoModel = Boolean(resolveMediaModel("video", bot));
+
+  function mediaForTool(kind, args) {
+    const currentBot = getBots().find((b) => b.id === bot.id) || bot;
+    const requested = String(args?.model || "").trim();
+    let selected = null;
+    if (requested) {
+      const models = getModels().filter((m) => modelTypeOf(m) === kind);
+      selected = models.find((m) => m.id === requested)
+        || models.find((m) => m.modelName === requested)
+        || models.find((m) => m.displayName === requested)
+        || null;
+      if (!selected) throw new Error("指定的模型「" + requested + "」不是可用的" + (kind === "image" ? "生图" : "生视频") + "模型。请省略 model 参数以使用 Bot 或默认的" + (kind === "image" ? "生图" : "生视频") + "模型。");
+    } else {
+      selected = resolveMediaModel(kind, currentBot);
+    }
+    return selected;
+  }
+
+  function missingMedia(kind) {
+    return kind === "image"
+      ? "还没有配置可用的生图模型，因此无法生成图片。请在 设置 → 模型 中添加生图模型，并在 默认生图模型 或 Bot 设置中选择它。"
+      : "还没有配置可用的生视频模型，因此无法生成视频。请在 设置 → 模型 中添加生视频模型，并在 默认生视频模型 中选择它。";
+  }
+
   if (hasImageModel) {
     tools.push({
       fullName: "generate_image", source: "media", sourceName: "生图模型",
       description: "根据文字描述生成图片。当用户要求画图、生成图片、设计海报或插图时调用。生成的图片会直接显示在对话中并保存到文件库。",
-      parameters: { type: "object", properties: { prompt: { type: "string", description: "图片描述" }, size: { type: "string", description: "可选尺寸，如 1024x1024" } }, required: ["prompt"] }
-    });
-    toolRegistry.set("generate_image", {
-      kind: "media", sourceName: "生图模型", displayName: "generate_image",
-      async run(args) {
-        const m = resolveMediaModel("image", bot);
-        sendEvent("media_progress", { kind: "image", status: "running", progress: 10, message: "正在生成图片…", modelName: m?.displayName });
-        const files = await generateImage({ prompt: args?.prompt, size: args?.size, model: m, meta: { conversationId, botId: bot.id }, signal });
-        const media = files.map(mediaAttachment);
-        generatedMedia.push(...media);
-        sendEvent("media_ready", { kind: "image", media });
-        return { ok: true, files: media.map((x) => ({ fileId: x.fileId, name: x.name, url: x.url })), note: "图片已生成并展示给用户" };
-      }
+      parameters: { type: "object", properties: {
+        prompt: { type: "string", description: "图片描述" },
+        size: { type: "string", description: "可选尺寸，如 1024x1024" },
+        model: { type: "string", description: "可选，仅当用户指定生图模型时填写；默认使用 Bot 或全局默认生图模型" }
+      }, required: ["prompt"] }
     });
   }
+  toolRegistry.set("generate_image", {
+    kind: "media", sourceName: "生图模型", displayName: "generate_image",
+    async run(args) {
+      const m = mediaForTool("image", args);
+      if (!m) return { ok: false, error: missingMedia("image"), missingModel: "image" };
+      const label = mediaModelLabel(m);
+      activity.setToolModel(label);
+      sendEvent("media_progress", { kind: "image", status: "running", progress: 10, message: "正在生成图片…", modelId: m.id, modelName: label });
+      const files = await generateImage({ prompt: args?.prompt, size: args?.size, model: m, meta: { conversationId, botId: bot.id }, signal });
+      const media = files.map((f) => ({ ...mediaAttachment(f), modelId: m.id, modelName: label }));
+      generatedMedia.push(...media);
+      sendEvent("media_ready", { kind: "image", media });
+      sendEvent("media_progress", { kind: "image", status: "done", progress: 100, message: "图片已生成", modelId: m.id, modelName: label });
+      return { ok: true, model: label, files: media.map((x) => ({ fileId: x.fileId, name: x.name, url: x.url })), note: "图片已生成并展示给用户" };
+    }
+  });
+
   if (conv.isPetBuilder) {
     registerPetBuilderTools({ tools, toolRegistry, bot, conversationId, signal });
   }
@@ -330,21 +376,26 @@ async function executeChatTurn({
       description: "根据文字描述生成短视频。当用户要求生成视频、动画或短片时调用。生成需要等待，完成后视频会显示在对话中并保存到文件库。",
       parameters: { type: "object", properties: { prompt: { type: "string", description: "视频内容描述" }, seconds: { type: "string", description: "可选时长（秒）" } }, required: ["prompt"] }
     });
-    toolRegistry.set("generate_video", {
-      kind: "media", sourceName: "生视频模型", displayName: "generate_video",
-      async run(args) {
-        const m = resolveMediaModel("video", bot);
-        const file = await generateVideo({
-          prompt: args?.prompt, seconds: args?.seconds, model: m, meta: { conversationId, botId: bot.id }, signal,
-          onProgress: (pr) => sendEvent("media_progress", { kind: "video", modelName: m?.displayName, ...pr, file: undefined })
-        });
-        const media = [mediaAttachment(file)];
-        generatedMedia.push(...media);
-        sendEvent("media_ready", { kind: "video", media });
-        return { ok: true, files: media.map((x) => ({ fileId: x.fileId, name: x.name, url: x.url })), note: "视频已生成并展示给用户" };
-      }
-    });
   }
+  toolRegistry.set("generate_video", {
+    kind: "media", sourceName: "生视频模型", displayName: "generate_video",
+    async run(args) {
+      const m = mediaForTool("video", args);
+      if (!m) return { ok: false, error: missingMedia("video"), missingModel: "video" };
+      const label = mediaModelLabel(m);
+      activity.setToolModel(label);
+      sendEvent("media_progress", { kind: "video", status: "submitting", progress: 0, message: "正在提交视频生成任务…", modelId: m.id, modelName: label });
+      const file = await generateVideo({
+        prompt: args?.prompt, seconds: args?.seconds, model: m, meta: { conversationId, botId: bot.id }, signal,
+        onProgress: (pr) => sendEvent("media_progress", { ...pr, kind: "video", modelId: m.id, modelName: label, file: undefined })
+      });
+      const media = [{ ...mediaAttachment(file), modelId: m.id, modelName: label }];
+      generatedMedia.push(...media);
+      sendEvent("media_ready", { kind: "video", media });
+      sendEvent("media_progress", { kind: "video", status: "done", progress: 100, message: "视频已生成", modelId: m.id, modelName: label });
+      return { ok: true, model: label, files: media.map((x) => ({ fileId: x.fileId, name: x.name, url: x.url })), note: "视频已生成并展示给用户" };
+    }
+  });
 
   if (canGlobalMemory || canProjectMemory) toolRegistry.set("save_memory", {
     kind: "memory",
@@ -378,6 +429,9 @@ async function executeChatTurn({
   }
   if (hasImageModel || hasVideoModel) {
     systemPrompt += "\n\n你可以使用" + [hasImageModel ? " generate_image 生成图片" : "", hasVideoModel ? " generate_video 生成视频" : ""].filter(Boolean).join("、") + "。生成结果会自动展示给用户，回复中简要说明即可，不要编造链接。";
+  }
+  if (!hasImageModel) {
+    systemPrompt += "\n\n当前没有配置生图模型。如果用户要求生成图片，请明确告诉用户：" + missingMedia("image") + "不要声称已经生成图片。";
   }
   if (group) {
     const participants = bots.filter((b) => (conv.participantBotIds || []).includes(b.id)).map((b) => b.name);
@@ -437,7 +491,9 @@ async function executeChatTurn({
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
     let stepText = "";
+    let streamedReasoning = false;
     const started = Date.now();
+    activity.status("正在思考");
     let usage = null;
     let result;
     try {
@@ -451,7 +507,13 @@ async function executeChatTurn({
         reasoningEffort: conv.reasoningEffort || settings.reasoningEffort || "",
         signal,
         onUsage(u) { usage = u; },
+        onReasoning(chunk) {
+          streamedReasoning = true;
+          activity.reasoning(chunk, started);
+        },
         onDelta(chunk) {
+          if (chunk) activity.endReasoning();
+          if (chunk.trim()) activity.status("正在搞定");
           stepText += chunk;
           finalText += chunk;
           sendEvent("delta", { text: chunk });
@@ -467,6 +529,7 @@ async function executeChatTurn({
       if (err.name === "AbortError" || signal?.aborted) throw err;
       // Show the failure in the chat itself instead of only a toast.
       const errMsg = {
+        activity: activity.finish(),
         id: uid("msg"), role: "assistant", botId: bot.id, botName: bot.name,
         content: (finalText.trim() ? finalText.trim() + "\n\n" : "") + "回复失败：" + (err.message || String(err)),
         toolCalls: allToolRecords, modelId: model.id, modelName: model.displayName, media: generatedMedia, mediaError: true,
@@ -479,6 +542,8 @@ async function executeChatTurn({
       return errMsg;
     }
     if (typeof result.reasoningContent === "string") lastReasoning = result.reasoningContent;
+    if (!streamedReasoning && result.reasoningContent) activity.reasoning(result.reasoningContent, started);
+    activity.endReasoning();
     const requestedUsage = recordUsage(usage, false);
     addLog({
       type: "request", level: "info", modelId: model.id, modelName: model.displayName,
@@ -544,6 +609,9 @@ async function executeChatTurn({
         durationMs: 0
       };
 
+      const toolName = record.name || tc.name;
+      const toolLabel = tc.name === "generate_image" ? "正在生成图片" : tc.name === "generate_video" ? "正在生成视频" : "正在调用 " + toolDisplayName(tc.name, toolName);
+      activity.startTool(record, toolLabel);
       sendEvent("tool_call_start", record);
       const t0 = Date.now();
       try {
@@ -572,6 +640,7 @@ async function executeChatTurn({
         const { __computerImage, ...publicResult } = record.result;
         record.result = publicResult;
       }
+      activity.endTool(record);
       sendEvent("tool_call_result", record);
 
       workingMessages.push({
@@ -593,6 +662,28 @@ async function executeChatTurn({
 
   if (!finalText.trim() && allToolRecords.length && hitMaxSteps) {
     finalText = "已达到本次工具调用的最大步数，请继续发送消息以完成任务。";
+  }
+
+  // Always make missing image/video configuration visible in the reply.
+  for (const r of allToolRecords) {
+    const missing = r.result && typeof r.result === "object" ? r.result.missingModel : null;
+    if (missing) {
+      const explanation = missingMedia(missing);
+      if (!finalText.includes(explanation)) {
+        finalText = (finalText.trim() ? finalText.trim() + "\n\n" : "") + explanation;
+        sendEvent("delta", { text: "\n\n" + explanation });
+      }
+    }
+  }
+  // A model may describe the chat model in its final text; include the actual media model.
+  const generatedLabels = [...new Set(generatedMedia.map((m) => m.modelName).filter(Boolean))];
+  if (generatedLabels.length) {
+    const suffix = generatedLabels.map((l) => "生成所用模型：" + l).join("；");
+    if (!generatedLabels.every((l) => finalText.includes(l))) {
+      const addition = (finalText.trim() ? "\n\n" : "") + suffix;
+      finalText += addition;
+      sendEvent("delta", { text: addition });
+    }
   }
 
   // Never leave the user without a reply: if the model returned no text, explain what happened.
@@ -631,6 +722,7 @@ async function executeChatTurn({
     botName: bot.name,
     content: finalText.trim(),
     toolCalls: allToolRecords,
+    activity: activity.finish(),
     modelId: model.id,
     modelName: model.displayName,
     media: generatedMedia,
@@ -671,35 +763,51 @@ async function runMediaTurn({ conversations, bot, genMode, genPrompt, savedAttac
   saveConversations(conversations);
   sendEvent("user_message", { message: userMsg, title: conv.title });
 
-  const mediaModel = resolveMediaModel(genMode, bot);
+  const mediaModel = resolveMediaModel(genMode, getBots().find((b) => b.id === bot.id) || bot);
+  const mediaLabel = mediaModelLabel(mediaModel);
   let media = [];
   let content = "";
   let isError = false;
   const started = Date.now();
+  const directActivity = createActivity(sendEvent);
+  const directRecord = {
+    id: uid("media"), name: genMode === "image" ? "generate_image" : "generate_video",
+    fullName: genMode === "image" ? "generate_image" : "generate_video",
+    source: "media", sourceName: genMode === "image" ? "生图模型" : "生视频模型",
+    arguments: { prompt: genPrompt }, result: null, isError: false
+  };
+  directActivity.startTool(directRecord, genMode === "image" ? "正在生成图片" : "正在生成视频");
+  if (mediaModel) directActivity.setToolModel(mediaLabel);
   try {
+    if (!mediaModel) throw new Error(genMode === "image"
+      ? "还没有配置可用的生图模型，因此无法生成图片。请在 设置 → 模型 中添加生图模型，并在 默认生图模型 或 Bot 设置中选择它。"
+      : "还没有配置可用的生视频模型，因此无法生成视频。请在 设置 → 模型 中添加生视频模型，并在 默认生视频模型 中选择它。");
     if (!genPrompt) throw new Error(genMode === "image" ? "请在 /image 后面输入图片描述" : "请在 /video 后面输入视频描述");
     if (genMode === "image") {
-      sendEvent("media_progress", { kind: "image", status: "running", progress: 10, message: "正在生成图片…", modelName: mediaModel?.displayName });
+      sendEvent("media_progress", { kind: "image", status: "running", progress: 10, message: "正在生成图片…", modelId: mediaModel.id, modelName: mediaLabel });
       const files = await generateImage({ prompt: genPrompt, model: mediaModel, meta: { conversationId, botId: bot.id }, signal });
-      media = files.map(mediaAttachment);
+      media = files.map((f) => ({ ...mediaAttachment(f), modelId: mediaModel.id, modelName: mediaLabel }));
       sendEvent("media_ready", { kind: "image", media });
-      content = "已根据描述生成图片（模型：" + (mediaModel?.displayName || "") + "）。";
+      content = "已根据描述生成图片（模型：" + mediaLabel + "）。";
     } else {
-      sendEvent("media_progress", { kind: "video", status: "submitting", progress: 0, message: "正在提交视频生成任务…", modelName: mediaModel?.displayName });
+      sendEvent("media_progress", { kind: "video", status: "submitting", progress: 0, message: "正在提交视频生成任务…", modelId: mediaModel.id, modelName: mediaLabel });
       const file = await generateVideo({
         prompt: genPrompt, model: mediaModel, meta: { conversationId, botId: bot.id }, signal,
-        onProgress: (pr) => sendEvent("media_progress", { kind: "video", modelName: mediaModel?.displayName, ...pr, file: undefined })
+        onProgress: (pr) => sendEvent("media_progress", { ...pr, kind: "video", modelId: mediaModel.id, modelName: mediaLabel, file: undefined })
       });
-      media = [mediaAttachment(file)];
+      media = [{ ...mediaAttachment(file), modelId: mediaModel.id, modelName: mediaLabel }];
       sendEvent("media_ready", { kind: "video", media });
-      content = "已根据描述生成视频（模型：" + (mediaModel?.displayName || "") + "）。";
+      content = "已根据描述生成视频（模型：" + mediaLabel + "）。";
     }
   } catch (err) {
     if (err.name === "AbortError" || signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
     isError = true;
-    content = (genMode === "image" ? "图片生成失败：" : "视频生成失败：") + err.message;
-    sendEvent("media_progress", { kind: genMode, status: "failed", message: content });
+    content = !mediaModel ? err.message : (genMode === "image" ? "图片生成失败：" : "视频生成失败：") + err.message;
+    if (mediaModel) sendEvent("media_progress", { kind: genMode, status: "failed", message: content });
   }
+  directRecord.isError = isError;
+  directRecord.result = isError ? { error: content } : { ok: true, model: mediaLabel, files: media.map((m) => ({ fileId: m.fileId, name: m.name, url: m.url })) };
+  directActivity.endTool(directRecord);
   addLog({
     type: "media", level: isError ? "error" : "info", botId: bot.id, botName: bot.name, conversationId,
     modelId: mediaModel?.id, modelName: mediaModel?.displayName, durationMs: Date.now() - started,
@@ -712,10 +820,11 @@ async function runMediaTurn({ conversations, bot, genMode, genPrompt, savedAttac
     botName: bot.name,
     content,
     toolCalls: [],
+    activity: directActivity.finish(),
     media,
     mediaError: isError,
     modelId: mediaModel?.id || null,
-    modelName: mediaModel?.displayName || (genMode === "image" ? "生图" : "生视频"),
+    modelName: mediaLabel || (genMode === "image" ? "生图" : "生视频"),
     createdAt: new Date().toISOString()
   };
   const fresh = getConversations();

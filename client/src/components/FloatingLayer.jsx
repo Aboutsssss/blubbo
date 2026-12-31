@@ -61,7 +61,7 @@ export default function FloatingLayer({ anchorRef, open, placement = "bottom-sta
       className={"floating-layer " + className}
       role={role}
       aria-label={ariaLabel}
-      style={{ ...style, position: "fixed", left: pos.left, top: pos.top, right: "auto", bottom: "auto", maxHeight: pos.maxHeight, visibility: pos.visibility, zIndex: 1000 }}
+      style={{ ...style, position: "fixed", left: pos.left, top: pos.top, right: "auto", bottom: "auto", maxHeight: pos.maxHeight, visibility: pos.visibility }}
     >
       {children}
     </div>,

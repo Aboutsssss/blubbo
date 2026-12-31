@@ -1,0 +1,48 @@
+/* Single stacking system for the whole application.
+   Popovers, dialogs and context menus share one chronological stack, so a
+   layer opened later always appears above the layer that opened it. */
+:root {
+  --z-base: 0;
+  --z-sidebar: 20;
+  --z-panel: 60;
+  --z-pet: 120;
+  --z-popover: 1000;
+  --z-modal: 1000;
+  --z-nested-modal: 1001;
+  --z-toast: 5000;
+  --z-context-menu: 5100;
+}
+
+@layer layer-reset {
+  [data-layer-top][popover] {
+    position: fixed;
+    inset: auto;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    overflow: visible;
+    color: inherit;
+    background: transparent;
+  }
+}
+
+[data-layer-top]::backdrop { background: transparent; }
+
+.toast { z-index: var(--z-toast) !important; }
+.desktop-pet { z-index: var(--z-pet) !important; isolation: isolate; }
+
+.floating-layer { z-index: var(--z-popover); }
+.file-lightbox, .image-lightbox, .search-overlay, .settings-modal-backdrop,
+.browser-viewer-backdrop, .plugin-dialog-backdrop, .ap-editor, .skill-detail-backdrop {
+  z-index: var(--z-modal);
+}
+.bot-context-backdrop, body > .bot-context-menu { z-index: var(--z-context-menu); }
+
+[data-layer] {
+  z-index: calc(var(--z-popover) + var(--layer-order, 0)) !important;
+}
+[data-layer]:focus { outline: none; }
+[data-layer-dialog]:focus { outline: none; }
+.import-folder-picker { width: min(480px, 94vw); }
