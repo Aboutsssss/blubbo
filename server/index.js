@@ -2,6 +2,7 @@ import { initEnvironment } from "./runtime-env.js";
 import { backfillWrittenFiles } from "./generated-files.js";
 import { readJson, writeJson } from "./store.js";
 import { registerPluginMarketRoutes } from "./plugin-market.js";
+import { registerGoogleConnectors, removeGoogleConnectorCredentials } from "./google-connectors.js";
 import { registerSandboxRoutes } from "./sandbox.js";
 import { registerArchiveRoutes, permanentlyDeleteConversations } from "./archive.js";
 import { registerWebSearchSettingsRoutes } from "./web-search-settings.js";
@@ -606,6 +607,14 @@ app.put("/api/mcp/:id", (req, res) => {
   const idx = servers.findIndex((s) => s.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: "MCP 服务器不存在" });
   const body = req.body || {};
+  if (servers[idx].googleConnector) {
+    const current = servers[idx];
+    const allowed = { ...current };
+    if (typeof body.enabled === "boolean") allowed.enabled = body.enabled;
+    servers[idx] = allowed;
+    saveMcpServers(servers);
+    return res.json({ ...allowed, runtime: getServerStatus(allowed.id) });
+  }
   servers[idx] = { ...servers[idx], ...body, id: servers[idx].id };
   saveMcpServers(servers);
   res.json({ ...servers[idx], runtime: getServerStatus(servers[idx].id) });
@@ -617,6 +626,7 @@ app.delete("/api/mcp/:id", async (req, res) => {
   const next = servers.filter((s) => s.id !== req.params.id);
   if (next.length === servers.length) return res.status(404).json({ error: "MCP 服务器不存在" });
   saveMcpServers(next);
+  removeGoogleConnectorCredentials(req.params.id);
   res.json({ ok: true });
 });
 
@@ -690,6 +700,7 @@ registerPreviewRoutes(app);
 registerMentionRoutes(app);
 registerTurnRoutes(app);
 registerCodingAgentRoutes(app);
+registerGoogleConnectors(app);
 registerPluginMarketRoutes(app);
 registerSandboxRoutes(app);
 registerArchiveRoutes(app);

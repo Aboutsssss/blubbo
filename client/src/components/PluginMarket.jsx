@@ -1,3 +1,4 @@
+import GoogleConnectors from "./GoogleConnectors.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import WebSearchSettings from "./WebSearchSettings.jsx";
 import { Search, Plus, ChevronDown } from "lucide-react";
@@ -195,6 +196,7 @@ onClick={(e) => { e.stopPropagation(); item.connected ? disconnect(item) : conne
         ))}
       </div>
       {error && <div className="plugin-market-error">{error}</div>}
+{category === "所有的" && (!query.trim() || /google|gmail|drive|calendar|邮件|日历|云端/i.test(query.trim())) && <GoogleConnectors />}
       {sections.map(([title, rows]) => (
         <section key={title} className="plugin-market-section">
           <h3>{title}</h3>

@@ -15,6 +15,7 @@ import "./context.css";
 import "./costs.css";
 import "./updates.css";
 import "./side-preview.css";
+import "./google-connectors.css";
 import "./forest-skin.css";
 import "./forest-controls.css";
 import { installLayers } from "./layers.js";

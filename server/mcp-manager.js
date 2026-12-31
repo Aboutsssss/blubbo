@@ -88,7 +88,20 @@ export async function connectMcpServer(input) {
       const requestInit = config.headers && Object.keys(config.headers).length
         ? { headers: config.headers }
         : undefined;
-      transport = new StreamableHTTPClientTransport(new URL(config.url), { requestInit });
+      if (config.googleConnector) {
+        const google = await import("./google-connectors.js");
+        const def = google.GOOGLE_SERVICES[config.googleConnector];
+        if (!def || config.url !== def.url) throw new Error("Google 连接地址无效，请重新连接");
+        transport = new StreamableHTTPClientTransport(new URL(def.url), {
+          fetch: async (url, init = {}) => {
+            const target = new URL(typeof url === "string" || url instanceof URL ? String(url) : url.url);
+            if (target.origin !== new URL(def.url).origin) throw new Error("已拒绝向其他地址发送 Google 授权");
+            const headers = new Headers(init.headers || (typeof url === "object" && !(url instanceof URL) ? url.headers : undefined));
+            headers.set("Authorization", "Bearer " + await google.googleAccessToken(config.googleConnector));
+            return fetch(url, { ...init, headers });
+          }
+        });
+      } else transport = new StreamableHTTPClientTransport(new URL(config.url), { requestInit });
     } else if (transportType === "sse") {
       if (!config.url) throw new Error("SSE 模式必须填写 URL");
       const requestInit = config.headers && Object.keys(config.headers).length
@@ -114,7 +127,7 @@ export async function connectMcpServer(input) {
 
     state.client = client;
     state.transport = transport;
-    state.tools = tools;
+    state.tools = await filterGoogleTools(config, tools);
     state.status = "connected";
     state.error = null;
     state.lastConnectedAt = new Date().toISOString();
@@ -140,14 +153,14 @@ export async function refreshMcpTools(serverId) {
   try {
     const listRes = await conn.client.listTools();
     const rawTools = Array.isArray(listRes?.tools) ? listRes.tools : [];
-    conn.tools = rawTools.map((t) => ({
+    conn.tools = await filterGoogleTools(cfg, rawTools.map((t) => ({
       name: t.name,
       fullName: `mcp__${sanitizeName(cfg.id)}__${sanitizeName(t.name)}`,
       serverId: cfg.id,
       serverName: cfg.name || cfg.id,
       description: t.description || "",
       parameters: t.inputSchema || { type: "object", properties: {} }
-    }));
+    })));
     conn.error = null;
     return getServerStatus(serverId);
   } catch (err) {
@@ -175,7 +188,19 @@ export async function getMcpToolsForBot(enabledMcpIds = []) {
   return tools;
 }
 
+async function filterGoogleTools(config, tools) {
+  if (!config.googleConnector || config.googleMode === "write") return tools;
+  const { googleReadOnlyTool } = await import("./google-connectors.js");
+  return tools.filter(t => googleReadOnlyTool(t.name));
+}
+
 export async function callMcpTool(serverId, toolName, args = {}) {
+  const current = getMcpServers().find(s => s.id === serverId);
+  if (serverId.startsWith("google_") && (!current || current.enabled === false)) throw new Error("Google 连接已断开或停用");
+  if (current?.googleConnector && current.googleMode !== "write") {
+    const { googleReadOnlyTool } = await import("./google-connectors.js");
+    if (!googleReadOnlyTool(toolName)) throw new Error("此 Google 连接为只读，请在插件设置中重新授权以允许修改");
+  }
   let conn = connections.get(serverId);
   if (!conn || conn.status !== "connected" || !conn.client) {
     const cfg = getMcpServers().find((s) => s.id === serverId);
