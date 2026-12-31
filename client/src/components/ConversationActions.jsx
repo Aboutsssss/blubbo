@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Trash2, Archive } from "lucide-react";
+import { Trash2, Archive, Download } from "lucide-react";
 
 let handler = null;
 
@@ -109,7 +109,7 @@ export default function ConversationActions({ onDelete, onError }) {
   }, [menu]);
 
   if (!menu) return null;
-  const width = 160, height = 88;
+  const width = 188, height = 168;
   const left = Math.max(8, Math.min(menu.x, window.innerWidth - width - 8));
   const top = Math.max(8, Math.min(menu.y, window.innerHeight - height - 8));
   return createPortal(
@@ -120,6 +120,16 @@ export default function ConversationActions({ onDelete, onError }) {
         setMenu(null);
         archiveConversation(conv).catch((err) => latest.current.onError?.("归档失败：" + (err.message || String(err))));
       }}><Archive size={14} />归档</button>
+      <button type="button" role="menuitem" onClick={() => {
+        const conv = menu.conv;
+        setMenu(null);
+        window.location.href = "/api/conversations/" + encodeURIComponent(conv.id) + "/export?format=markdown";
+      }}><Download size={14} />导出 Markdown</button>
+      <button type="button" role="menuitem" onClick={() => {
+        const conv = menu.conv;
+        setMenu(null);
+        window.location.href = "/api/conversations/" + encodeURIComponent(conv.id) + "/export?format=zip";
+      }}><Download size={14} />导出 ZIP（含附件）</button>
       <button type="button" role="menuitem" className="danger" onClick={() => {
         const conv = menu.conv;
         setMenu(null);
