@@ -310,14 +310,14 @@ try {
   assert.ok(persisted > 0);
 
   // Group chat
-  const group = await api("/groups", "POST", { title: "活动测试群聊", participantBotIds: [bots[0].id, bots[1].id] });
+  const group = await api("/groups", "POST", { title: "活动测试群聊", participantBotIds: [bots[0].id, bots[1].id], hiveMode: "discussion" });
   await api("/bots/" + bots[1].id, "PUT", { imageModelId: botImage.id });
   await page.reload();
-  await page.locator(".sidebar").getByText("群聊", { exact: true }).first().click();
+  await page.locator(".sidebar").getByText("蜂巢", { exact: true }).first().click();
   await page.locator(".group-list").getByText("活动测试群聊", { exact: true }).click();
   gated = true;
-  await page.getByRole("textbox", { name: "群聊消息" }).fill("SCENARIOTOOLS 群聊测试");
-  await page.getByRole("textbox", { name: "群聊消息" }).press("Enter");
+  await page.getByRole("textbox", { name: "蜂巢消息" }).fill("SCENARIOTOOLS 群聊测试");
+  await page.getByRole("textbox", { name: "蜂巢消息" }).press("Enter");
   const groupLive = page.locator(".group-messages .activity-timeline.live");
   for (let i = 0; i < 2; i++) {
     await groupLive.locator(".activity-reasoning-text").filter({ hasText: "先检查工作目录" }).waitFor();

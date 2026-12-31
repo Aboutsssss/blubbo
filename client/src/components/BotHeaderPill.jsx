@@ -55,7 +55,7 @@ export default function BotHeaderPill({
     <div className="bot-header-pill-wrap" ref={ref}>
       <div className={"bot-header-pill" + (open || panelOpen ? " open" : "")}>
       <button type="button" className="bot-header-pill-main"
-        aria-label={groupMode ? "群聊成员与 Bot 管理" : onOpenPanel ? "编辑当前 Bot" : "切换和管理 Bot"}
+        aria-label={groupMode ? "蜂巢成员与 Bot 管理" : onOpenPanel ? "编辑当前 Bot" : "切换和管理 Bot"}
         aria-expanded={groupMode || !onOpenPanel ? open : Boolean(panelOpen)} aria-haspopup="dialog"
         onClick={() => {
           if (!groupMode && onOpenPanel) { setOpen(false); onOpenPanel(); return; }
@@ -66,7 +66,7 @@ export default function BotHeaderPill({
             {participants.length > 0 && <span className="bot-header-stack">
               {participants.slice(0, 3).map((b) => <BotAvatar key={b.id} bot={b} size={22} />)}
             </span>}
-            <span className="bot-header-name">{group?.title || "群聊"}</span>
+            <span className="bot-header-name">{group?.title || "蜂巢"}</span>
             <span className="bot-header-count">{participants.length} 位成员</span>
           </>
         ) : (
@@ -92,7 +92,7 @@ export default function BotHeaderPill({
         {error && <div className="bot-header-error" role="alert">{error}</div>}
         {groupMode && !q && (
           <div className="bot-header-group">
-            <div className="popover-label">当前群聊成员（{participants.length}）</div>
+            <div className="popover-label">当前蜂巢成员（{participants.length}）</div>
             <div className="bot-header-members">
               {participants.length ? participants.map((b) => (
                 <span key={b.id}><BotAvatar bot={b} size={18} />{b.name}</span>

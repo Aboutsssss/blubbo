@@ -6,6 +6,7 @@ import "./styles.css";
 import "./activity.css";
 import "./generated-files.css";
 import "./layers.css";
+import "./v103.css";
 import { installLayers } from "./layers.js";
 import { installAppearanceListeners } from "./appearance.js";
 

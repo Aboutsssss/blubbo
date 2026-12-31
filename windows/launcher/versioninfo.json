@@ -12,12 +12,12 @@
     "Comments": "",
     "CompanyName": "Blubbo",
     "FileDescription": "Blubbo",
-    "FileVersion": "1.0.2",
+    "FileVersion": "1.0.3",
     "InternalName": "Blubbo",
     "LegalCopyright": "MIT License",
     "OriginalFilename": "Blubbo.exe",
     "ProductName": "Blubbo",
-    "ProductVersion": "1.0.2"
+    "ProductVersion": "1.0.3"
   },
   "VarFileInfo": {"Translation": {"LangID": "0804", "CharsetID": "04B0"}},
   "IconPath": "blubbo.ico",

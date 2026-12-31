@@ -2,6 +2,7 @@ import { permanentlyDeleteConversations } from "./archive.js";
 import { getBots, getConversations, saveConversations, uid, readJson } from "./store.js";
 import { addLog, addMemory, list, save, listMemories } from "./monitor.js";
 import { lockConversation, runChatTurn, unlockConversation } from "./chat-engine.js";
+import { normalizeHive, runHiveTurn } from "./hive.js";
 
 const groupControllers = new Map();
 const runningTasks = new Set();
@@ -167,7 +168,7 @@ export function registerWorkspaceRoutes(app) {
   app.get("/api/workspace/status", (_req, res) => {
     const tasks = list("tasks");
     res.json({
-      ok: true, version: "1.0.2",
+      ok: true, version: "1.0.3",
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       runningTasks: runningTasks.size,
       scheduledTasks: tasks.filter((t) => t.enabled && !t.completed && t.nextRunAt).length
@@ -320,14 +321,21 @@ export function registerWorkspaceRoutes(app) {
 
   app.get("/api/groups", (_req, res) => {
     res.json(getConversations().filter((c) => c.isGroup && !c.archivedAt).map((c) => ({
-      ...c, running: groupControllers.has(c.id)
+      ...normalizeHive(c), running: groupControllers.has(c.id)
     })).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)));
   });
   app.post("/api/groups", route((req, res) => {
     const ids = participants(req.body?.participantBotIds);
-    const bot = getBots().find((b) => b.id === ids[0]);
-    const title = String(req.body?.title || "").trim() || "新群聊";
-    res.status(201).json(createConversation(title, bot, { isGroup: true, participantBotIds: ids }));
+    const queenBotId = req.body?.queenBotId && ids.includes(req.body.queenBotId) ? req.body.queenBotId : ids[0];
+    const bot = getBots().find((b) => b.id === queenBotId) || getBots().find((b) => b.id === ids[0]);
+    const title = String(req.body?.title || "").trim() || "新蜂巢";
+    const hiveMode = req.body?.hiveMode === "discussion" ? "discussion" : "hive";
+    const maxParallel = Math.max(1, Math.min(6, Number(req.body?.maxParallel) || 3));
+    const maxRounds = Math.max(1, Math.min(20, Number(req.body?.maxRounds) || 6));
+    const shareWorkerResults = req.body?.shareWorkerResults !== false;
+    res.status(201).json(createConversation(title, bot, {
+      isGroup: true, participantBotIds: ids, queenBotId, hiveMode, maxParallel, maxRounds, shareWorkerResults
+    }));
   }));
   app.put("/api/groups/:id", route((req, res) => {
     const convs = getConversations();
@@ -342,9 +350,18 @@ export function registerWorkspaceRoutes(app) {
     if (req.body?.participantBotIds !== undefined) {
       c.participantBotIds = participants(req.body.participantBotIds);
       c.botId = c.participantBotIds[0];
+      if (!c.queenBotId || !c.participantBotIds.includes(c.queenBotId)) c.queenBotId = c.participantBotIds[0];
     }
+    if (req.body?.queenBotId !== undefined && (c.participantBotIds || []).includes(req.body.queenBotId)) {
+      c.queenBotId = req.body.queenBotId;
+      c.botId = c.queenBotId;
+    }
+    if (req.body?.hiveMode === "hive" || req.body?.hiveMode === "discussion") c.hiveMode = req.body.hiveMode;
+    if (req.body?.maxParallel !== undefined) c.maxParallel = Math.max(1, Math.min(6, Number(req.body.maxParallel) || 3));
+    if (req.body?.maxRounds !== undefined) c.maxRounds = Math.max(1, Math.min(20, Number(req.body.maxRounds) || 6));
+    if (req.body?.shareWorkerResults !== undefined) c.shareWorkerResults = Boolean(req.body.shareWorkerResults);
     saveConversations(convs);
-    res.json(c);
+    res.json(normalizeHive(c));
   }));
   app.delete("/api/groups/:id", (req, res) => {
     groupControllers.get(req.params.id)?.abort();
@@ -374,35 +391,7 @@ export function registerWorkspaceRoutes(app) {
       c.updatedAt = msg.createdAt;
       saveConversations(convs);
       send("user_message", { message: msg });
-      for (const botId of initial.participantBotIds) {
-        if (controller.signal.aborted) break;
-        const bot = getBots().find((b) => b.id === botId);
-        if (!bot) continue;
-        send("bot_start", { botId, botName: bot.name });
-        try {
-          const result = await runChatTurn({
-            conversationId: id, actingBotId: botId, group: true, groupLock: true,
-            signal: controller.signal,
-            sendEvent: (ev, data) => send(ev, { ...data, botId })
-          });
-          send("bot_message", { message: result, botId });
-        } catch (err) {
-          if (controller.signal.aborted) break;
-          const message = bot.name + "：" + (err.name === "AbortError" ? "已停止" : err.message);
-          send("bot_error", { botId, error: message });
-          // Persist the failure so it stays visible under the user's message after reload.
-          const convsNow = getConversations();
-          const current = convsNow.find((x) => x.id === id);
-          if (current) {
-            const failure = { id: uid("msg"), role: "assistant", botId, botName: bot.name, content: "", error: message, toolCalls: [], createdAt: new Date().toISOString() };
-            current.messages.push(failure);
-            current.updatedAt = failure.createdAt;
-            saveConversations(convsNow);
-            send("bot_message", { message: failure, botId });
-          }
-        }
-        if (!getConversations().some((x) => x.id === id)) break;
-      }
+      await runHiveTurn({ conversationId: id, content, signal: controller.signal, send });
       send("group_done", { ok: true });
     } catch (err) {
       send("error", { error: err.message });

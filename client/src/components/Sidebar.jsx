@@ -213,7 +213,7 @@ export default function Sidebar({
           <Plus size={16} strokeWidth={1.6}/><span>新建会话</span>
         </button>
         {[
-          ["groups", "群聊", Users],
+          ["groups", "蜂巢", Users],
           ["skills", "技能", GraduationCap],
           ["mcp", "MCP", Plug],
           ["tasks", "自动化", Calendar],

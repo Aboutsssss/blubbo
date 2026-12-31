@@ -104,7 +104,7 @@ export async function runShell(command, cwd, signal, options = {}) {
     let finished = false;
     const outDec = new StringDecoder("utf8");
     const errDec = new StringDecoder("utf8");
-    const timer = setTimeout(() => { timedOut = true; killTree(child, platform); }, options.timeout || 30000);
+    const timer = setTimeout(() => { timedOut = true; killTree(child, platform); }, options.timeout || 120000);
     const onAbort = () => killTree(child, platform);
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
@@ -149,4 +149,108 @@ export async function runShell(command, cwd, signal, options = {}) {
       child.stdin?.end();
     }
   });
+}
+
+
+const backgroundJobs = new Map(); // jobId -> job state
+let jobSeq = 0;
+
+export async function startBackgroundShell(command, cwd, options = {}) {
+  const info = options.environment || await initEnvironment();
+  const shell = info.shell;
+  const platform = info.platform || process.platform;
+  const env = commandEnv(platform);
+  const jobId = "cmd_" + (++jobSeq) + "_" + Math.random().toString(36).slice(2, 6);
+
+  let child, input = null;
+  if (shell.kind === "powershell") {
+    input = buildPowerShellScript(command);
+    child = spawn(shell.path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL_BOOTSTRAP], {
+      cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"]
+    });
+  } else if (shell.kind === "cmd") {
+    child = spawn(shell.path || "cmd.exe", ["/d", "/s", "/c", "chcp 65001 >nul & " + command], {
+      cwd, env, windowsHide: true, windowsVerbatimArguments: true
+    });
+  } else {
+    child = spawn(command, { cwd, shell: true, windowsHide: true, env });
+  }
+
+  const outDec = new StringDecoder("utf8");
+  const errDec = new StringDecoder("utf8");
+  const job = {
+    jobId, command, cwd, shell: shell.name, pid: child.pid || null,
+    status: "running", exitCode: null, stdout: "", stderr: "",
+    startedAt: new Date().toISOString(), finishedAt: null,
+    child, platform, beforeSnapshot: options.beforeSnapshot || null, cmdSnap: options.cmdSnap || null,
+    harvested: false, waiters: []
+  };
+  backgroundJobs.set(jobId, job);
+
+  const maxMs = Math.max(10000, Math.min(3600000, options.timeout || 600000));
+  const timer = setTimeout(() => {
+    if (job.status === "running") {
+      job.stderr += "\n后台命令运行超时，已终止。";
+      killTree(child, platform);
+    }
+  }, maxMs);
+  timer.unref?.();
+
+  child.stdout?.on("data", (d) => {
+    job.stdout += outDec.write(d);
+    if (job.stdout.length > 40000) job.stdout = job.stdout.slice(-30000);
+  });
+  child.stderr?.on("data", (d) => {
+    job.stderr += errDec.write(d);
+    if (job.stderr.length > 20000) job.stderr = job.stderr.slice(-16000);
+  });
+
+  const done = (code, extra = "") => {
+    if (job.status !== "running") return;
+    clearTimeout(timer);
+    job.stdout += outDec.end();
+    job.stderr += errDec.end();
+    if (shell.kind === "powershell") job.stderr = cleanPowerShellError(job.stderr);
+    if (extra) job.stderr = [job.stderr.trimEnd(), extra].filter(Boolean).join("\n");
+    job.exitCode = code == null ? -1 : code;
+    job.status = job.exitCode === 0 ? "done" : "error";
+    job.finishedAt = new Date().toISOString();
+    for (const fn of job.waiters.splice(0)) fn();
+  };
+  child.on("error", (err) => done(-1, err.message));
+  child.on("close", (code) => done(code));
+  if (input !== null) {
+    child.stdin.on("error", () => {});
+    child.stdin.end(Buffer.from(input, "utf8"));
+  } else {
+    child.stdin?.end();
+  }
+
+  return { jobId, pid: job.pid, status: "running", cwd, shell: shell.name };
+}
+
+export async function pollBackgroundShell(jobId, waitSec = 0) {
+  const job = backgroundJobs.get(jobId);
+  if (!job) return null;
+  const ms = Math.max(0, Math.min(30000, (Number(waitSec) || 0) * 1000));
+  if (job.status === "running" && ms > 0) {
+    await new Promise((resolve) => {
+      const t = setTimeout(resolve, ms);
+      job.waiters.push(() => { clearTimeout(t); resolve(); });
+    });
+  }
+  return job;
+}
+
+export function stopBackgroundShell(jobId) {
+  const job = backgroundJobs.get(jobId);
+  if (!job) return null;
+  if (job.status === "running") {
+    killTree(job.child, job.platform);
+    job.status = "stopped";
+    job.exitCode = -1;
+    job.finishedAt = new Date().toISOString();
+    for (const fn of job.waiters.splice(0)) fn();
+  }
+  return job;
 }

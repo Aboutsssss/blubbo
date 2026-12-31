@@ -57,6 +57,11 @@ import { registerPetRoutes } from "./pet-routes.js";
 import { registerPetLibraryRoutes } from "./pets.js";
 import { registerAppearanceRoutes } from "./appearance.js";
 import { registerAgentRoutes } from "./agent-routes.js";
+import { registerNotificationRoutes } from "./notifications.js";
+import { registerFileHistoryRoutes } from "./file-history.js";
+import { registerMentionRoutes } from "./mentions.js";
+import { registerTurnRoutes, startTurn } from "./turn-manager.js";
+import { registerCodingAgentRoutes } from "./coding-agents.js";
 
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 8795);
@@ -67,7 +72,7 @@ app.use(express.json({ limit: "30mb" }));
 
 // Health check
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, name: "Blubbo", version: "1.0.2", time: new Date().toISOString() });
+  res.json({ ok: true, name: "Blubbo", version: "1.0.3", time: new Date().toISOString() });
 });
 
 // Bootstrap all state in one request
@@ -475,36 +480,26 @@ app.post("/api/conversations/:id/messages", async (req, res) => {
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
 
-  const controller = new AbortController();
-  res.on("close", () => {
-    if (!res.writableEnded) controller.abort();
-  });
+  const body = req.body || {};
+  if (getConversations().find((c) => c.id === req.params.id)?.isGroup) {
+    res.write(`event: error\ndata: ${JSON.stringify({ error: "请在蜂巢页面发送消息" })}\n\n`);
+    return res.end();
+  }
 
-  const sendEvent = (event, data) => {
-    if (res.writableEnded) return;
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  };
-
-  try {
-    const body = req.body || {};
-    if (getConversations().find((c) => c.id === req.params.id)?.isGroup) throw new Error("请在群聊页面发送消息");
-    await runChatTurn({
-      conversationId: req.params.id,
-      userText: body.content || "",
+  startTurn(
+    req.params.id,
+    {
+      content: body.content || "",
       images: Array.isArray(body.images) ? body.images : [],
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
+      mentions: Array.isArray(body.mentions) ? body.mentions : [],
       mode: body.mode || "chat",
-      overrideModelId: body.modelId || undefined,
-      signal: controller.signal,
-      sendEvent
-    });
-  } catch (err) {
-    if (err.name !== "AbortError") {
-      sendEvent("error", { error: err.message || String(err) });
-    }
-  } finally {
-    if (!res.writableEnded) res.end();
-  }
+      planMode: Boolean(body.planMode),
+      modelId: body.modelId || undefined
+    },
+    runChatTurn,
+    res
+  );
 });
 
 // --- Skills ---
@@ -679,6 +674,11 @@ registerPetRoutes(app);
 registerPetLibraryRoutes(app);
 registerAppearanceRoutes(app);
 registerAgentRoutes(app);
+registerNotificationRoutes(app);
+registerFileHistoryRoutes(app);
+registerMentionRoutes(app);
+registerTurnRoutes(app);
+registerCodingAgentRoutes(app);
 registerPluginMarketRoutes(app);
 registerSandboxRoutes(app);
 registerArchiveRoutes(app);

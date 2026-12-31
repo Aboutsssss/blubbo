@@ -63,7 +63,7 @@ try {
   assert(!last.messages[0].content.includes("测试记忆：偏好蓝色包装"));
   console.log("Memory: injection, global sharing, disable and save_memory tool passed");
 
-  const group = await post("/groups", { title: "测试群聊", participantBotIds: [a.id, b.id] });
+  const group = await post("/groups", { title: "测试群聊", participantBotIds: [a.id, b.id], hiveMode: "discussion" });
   const gr = await fetch(BASE + "/api/groups/" + group.id + "/messages", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content: "群聊讨论产品方案" })

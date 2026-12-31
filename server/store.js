@@ -93,7 +93,7 @@ const DEFAULT_BOTS = [
     enabledMcpIds: [],
     enabledPluginIds: ["time-calc", "web-fetch", "web-search"],
     temperature: 0.7,
-    maxSteps: 8,
+    maxSteps: 50,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -108,7 +108,7 @@ const DEFAULT_BOTS = [
     enabledMcpIds: [],
     enabledPluginIds: ["time-calc"],
     temperature: 0.5,
-    maxSteps: 6,
+    maxSteps: 50,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -123,7 +123,7 @@ const DEFAULT_BOTS = [
     enabledMcpIds: [],
     enabledPluginIds: ["time-calc", "web-fetch", "web-search"],
     temperature: 0.7,
-    maxSteps: 8,
+    maxSteps: 50,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }
@@ -138,7 +138,11 @@ const DEFAULT_FOLDERS = [
 const DEFAULT_SETTINGS = {
   theme: "light",
   defaultBotId: "bot_general",
-  globalDisabledPlugins: []
+  globalDisabledPlugins: [],
+  notificationsEnabled: true,
+  commandTimeoutSec: 120,
+  defaultMaxSteps: 50,
+  confirmOverwriteWithDiff: false
 };
 
 export function getModels() {

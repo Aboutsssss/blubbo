@@ -1,9 +1,11 @@
 import { browseDirectories, checkDirectory, getProjects } from "./projects.js";
 import { resolveApproval } from "./agent-tools.js";
+import { TOOL_CATEGORIES, getToolPolicies } from "./approvals.js";
 import { resolveComputerApproval, emergencyStopComputer, computerCapabilities } from "./computer-use.js";
 import { getConversations, saveConversations } from "./store.js";
 
 export function registerAgentRoutes(app) {
+  app.get("/api/approvals/policies", (_req, res) => res.json({ categories: TOOL_CATEGORIES, policies: getToolPolicies() }));
   app.get("/api/computer/status", (_req, res) => res.json(computerCapabilities()));
   app.post("/api/computer/stop", (_req, res) => {
     emergencyStopComputer();
@@ -12,7 +14,7 @@ export function registerAgentRoutes(app) {
 
   app.post("/api/approvals/:id", (req, res) => {
     const decision = req.body?.decision;
-    if (!["allow", "deny", "always"].includes(decision)) return res.status(400).json({ error: "无效的审批决定" });
+    if (!["allow", "deny", "always", "allow_tool"].includes(decision)) return res.status(400).json({ error: "无效的审批决定" });
     if (!resolveApproval(req.params.id, decision) && !resolveComputerApproval(req.params.id, decision)) return res.status(404).json({ error: "审批请求不存在或已结束" });
     res.json({ ok: true });
   });

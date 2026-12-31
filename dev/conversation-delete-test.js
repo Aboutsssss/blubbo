@@ -434,7 +434,7 @@ try {
   assert.equal(await page.locator(".group-list-item").filter({ hasText: g2.title }).count(), 0);
 
   await remove(page.locator(".group-chat-header"), g3);
-  await page.locator(".group-list").getByText("暂无群聊").waitFor();
+  await page.locator(".group-list").getByText("暂无蜂巢").waitFor();
   console.log("ok: group avatars, group list, group header and group search deletion");
 
   // Task conversation link.

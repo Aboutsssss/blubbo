@@ -59,8 +59,8 @@ export default function ConversationActions({ onDelete, onError }) {
     window.addEventListener("blubbo-conversation-menu", open);
     handler = async (conv) => {
       if (!conv?.id || pending.current.has(conv.id)) return false;
-      const title = conv.title || (conv.isGroup ? "群聊" : "新对话");
-      if (!window.confirm("确定删除" + (conv.isGroup ? "群聊" : "对话") + "「" + title + "」吗？删除后无法恢复。")) return false;
+      const title = conv.title || (conv.isGroup ? "蜂巢" : "新对话");
+      if (!window.confirm("确定删除" + (conv.isGroup ? "蜂巢" : "对话") + "「" + title + "」吗？删除后无法恢复。")) return false;
       pending.current.add(conv.id);
       try {
         await latest.current.onDelete(conv);

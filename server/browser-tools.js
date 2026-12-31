@@ -4,6 +4,9 @@ import { DATA_DIR, ensureDir } from "./store.js";
 import { saveFileBuffer } from "./files.js";
 import { mediaAttachment } from "./media.js";
 import { gateNetwork } from "./agent-tools.js";
+import { gateTool } from "./approvals.js";
+import { checkFileAccess, logSandboxBlock } from "./sandbox.js";
+import { resolveWorkspaceTarget } from "./fs-paths.js";
 
 const sessions = new Map(); // botId -> { browser, context, page, browserId, label, headless, busy, lastUrl, lastTitle }
 const launching = new Map();
@@ -195,9 +198,10 @@ async function pageSummary(session) {
   return { url: session.lastUrl, title: session.lastTitle, browser: session.label };
 }
 
-export function registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia }) {
+export function registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia, fileTracker = null, planMode = false }) {
   if (bot.browserEnabled !== true) return;
   const add = (name, description, parameters, run) => {
+    if (planMode && !["browser_get_text", "browser_screenshot"].includes(name)) return;
     tools.push({ fullName: name, source: "browser", sourceName: "本地浏览器", description, parameters });
     toolRegistry.set(name, {
       kind: "browser",
@@ -207,6 +211,16 @@ export function registerBrowserTools({ tools, toolRegistry, conv, settings, send
         const current = sessions.get(bot.id);
         if (current?.userControl && name !== "browser_close") {
           return { error: "用户正在接管本地浏览器，请等用户点击“交给 Bot”后再操作。" };
+        }
+        if (name !== "browser_close") {
+          const cat = ["browser_get_text", "browser_screenshot"].includes(name) ? "read" : "browser";
+          const g = await gateTool({
+            category: cat, toolName: name, kind: "browser",
+            summary: "本地浏览器操作：" + name + (args?.url ? " " + args.url : args?.selector ? " " + args.selector : ""),
+            risky: ["browser_upload", "browser_download"].includes(name),
+            conv, settings, sendEvent, signal, bot
+          });
+          if (!g.allowed) return { denied: true, error: g.error || "用户拒绝该浏览器操作" };
         }
         const session = name === "browser_open" || name === "browser_close" ? null : sessions.get(bot.id);
         if (session) session.busy++;
@@ -316,6 +330,51 @@ export function registerBrowserTools({ tools, toolRegistry, conv, settings, send
     generatedMedia.push(media);
     sendEvent("media_ready", { kind: "image", media: [media] });
     return { ok: true, fileId: file.id, url: media.url, name: file.name, note: "截图已保存到文件库并显示在对话中", ...(await pageSummary(session)) };
+  });
+
+  add("browser_upload", "在网页的文件上传控件中选择本机文件。受沙箱路径防护与审批控制。", {
+    type: "object",
+    properties: {
+      selector: { type: "string", description: "input[type=file] 的 CSS 选择器" },
+      path: { type: "string", description: "要上传的本机文件路径（相对路径基于项目文件夹）" }
+    },
+    required: ["selector", "path"]
+  }, async (args) => {
+    const { session, page } = requirePage();
+    const target = resolveWorkspaceTarget(conv.workspacePath || process.cwd(), args.path);
+    const guard = checkFileAccess(target, conv, "上传");
+    if (!guard.ok) { logSandboxBlock(conv, guard.error); return { denied: true, error: guard.error }; }
+    if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new Error("要上传的文件不存在：" + target);
+    await page.locator(String(args.selector)).first().setInputFiles(target, { timeout: 15000 });
+    return { ok: true, uploaded: target, ...(await pageSummary(session)) };
+  });
+
+  add("browser_download", "点击网页中的下载按钮或链接并保存下载的文件到项目文件夹，自动登记到资料库。", {
+    type: "object",
+    properties: {
+      selector: { type: "string", description: "下载链接或按钮的 CSS 选择器" },
+      targetText: { type: "string", description: "或按钮/链接上的文字" },
+      savePath: { type: "string", description: "可选：保存路径（相对路径基于项目文件夹）" }
+    }
+  }, async (args) => {
+    const { session, page } = requirePage();
+    const loc = await locate(page, args);
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30000 }),
+      loc.click({ timeout: 15000 })
+    ]);
+    const suggested = download.suggestedFilename() || "download.bin";
+    const baseDir = conv.workspacePath || path.join(DATA_DIR, "tmp");
+    const target = args.savePath ? resolveWorkspaceTarget(baseDir, args.savePath) : path.join(baseDir, suggested);
+    const guard = checkFileAccess(target, conv, "保存下载文件到");
+    if (!guard.ok) { logSandboxBlock(conv, guard.error); return { denied: true, error: guard.error }; }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    await download.saveAs(target);
+    const res = { ok: true, path: target, name: path.basename(target) };
+    if (fileTracker) {
+      try { const chip = fileTracker.add(target, "created", "browser_download"); if (chip) res.files = [chip]; } catch {}
+    }
+    return res;
   });
 
   add("browser_close", "关闭本 Bot 打开的本地浏览器。", { type: "object", properties: {} }, async () => {

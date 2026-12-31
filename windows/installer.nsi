@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Blubbo"
 !ifndef VERSION
-!define VERSION "1.0.2"
+!define VERSION "1.0.3"
 !endif
 !define PUBLISHER "Blubbo"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Blubbo"

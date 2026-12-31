@@ -2,7 +2,7 @@ import { canDismiss } from "./layers.js";
 import { emptyActivity, reduceActivity } from "./components/ActivityTimeline.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ConversationActions, { conversationMenu, ARCHIVED_EVENT } from "./components/ConversationActions.jsx";
-import { api, sendChatMessage } from "./api.js";
+import { api, sendChatMessage, resumeChatStream } from "./api.js";
 import Sidebar from "./components/Sidebar.jsx";
 import ChatView from "./components/ChatView.jsx";
 import SettingsView from "./components/SettingsView.jsx";
@@ -53,6 +53,8 @@ export default function App() {
   const [settings, setSettings] = useState({});
   const [searchOpen, setSearchOpen] = useState(false);
   const [approval, setApproval] = useState(null);
+  const [todos, setTodos] = useState([]);
+  const [queuedMessages, setQueuedMessages] = useState([]);
   const [sound, setSound] = useState(() => localStorage.getItem("agent-studio-sound") === "1");
   const soundRef = useRef(sound);
   const [localName, setLocalName] = useState(() => localStorage.getItem("agent-studio-user") || "本地用户");
@@ -239,8 +241,13 @@ export default function App() {
       const full = await api.getConversation(convId);
       if (deletedConversations.current.has(convId)) return;
       setActiveConv(full);
+      setTodos(Array.isArray(full.todos) ? full.todos : []);
       if (full.botId) setActiveBotId(full.botId);
       if (full.modelId) setSelectedModelId(full.modelId);
+      api.getTurnStatus(convId).then((st) => {
+        if (st?.running) attachRunningTurn(convId);
+        else setQueuedMessages(st?.queue || []);
+      }).catch(() => {});
     } catch (err) {
       showToast("无法加载对话: " + err.message);
     }
@@ -436,7 +443,94 @@ export default function App() {
     onManage: openBotSettings
   };
 
-  const handleSendMessage = async ({ content, images, attachments, mode, modelId }) => {
+  const fireBrowserNotification = (n) => {
+    if (settings?.notificationsEnabled === false) return;
+    if (typeof Notification === "undefined") return;
+    if (Notification.permission === "granted" && document.hidden) {
+      try { new Notification(n?.title || "Blubbo", { body: n?.body || "" }); } catch {}
+    }
+  };
+
+  const makeTurnHandlers = (convId) => ({
+    onResumeState(st) {
+      if (st?.text) setStreamingText(st.text);
+      if (st?.activity) setStreamingActivity(st.activity);
+      if (Array.isArray(st?.todos)) setTodos(st.todos);
+      if (Array.isArray(st?.queue)) setQueuedMessages(st.queue);
+      if (st?.pendingApproval) setApproval(st.pendingApproval);
+    },
+    onUserMessage({ message, title }) {
+      setActiveConv((prev) =>
+        prev ? { ...prev, title: title || prev.title, messages: [...(prev.messages || []), message] } : prev
+      );
+    },
+    onDelta({ text }) {
+      setStreamingText((prev) => prev + text);
+    },
+    onActivity(data) { setStreamingActivity((prev) => reduceActivity(prev, data)); },
+    onToolStart(tc) {
+      setStreamingTools((prev) => [...prev, { ...tc, status: "running" }]);
+    },
+    onToolResult(tc) {
+      if (tc?.result?.appearanceChanged) loadAppearance().catch(() => {});
+      setStreamingTools((prev) =>
+        prev.map((item) => (item.id === tc.id ? { ...tc, status: "done" } : item))
+      );
+    },
+    onMediaProgress(p) { setMediaProgress(p); },
+    onApprovalRequest(p) { setApproval(p); },
+    onApprovalResolved() { setApproval(null); },
+    onTodosUpdated({ todos: nextTodos }) { setTodos(Array.isArray(nextTodos) ? nextTodos : []); },
+    onQueueUpdated({ queue }) { setQueuedMessages(Array.isArray(queue) ? queue : []); },
+    onSteerInjected({ content }) { showToast("已插话：" + String(content || "").slice(0, 30)); },
+    onNotify(n) { fireBrowserNotification(n); },
+    onDone({ message }) {
+      if (soundRef.current && message.content && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(message.content);
+        utterance.lang = "zh-CN";
+        const speakingBot = bots.find((b) => b.id === (message.botId || activeConv?.botId || activeBotId));
+        const voice = speakingBot?.voiceURI && window.speechSynthesis.getVoices().find((v) => v.voiceURI === speakingBot.voiceURI);
+        if (voice) utterance.voice = voice;
+        window.speechSynthesis.speak(utterance);
+      }
+      setActiveConv((prev) => {
+        if (!prev) return prev;
+        if ((prev.messages || []).some((m) => m.id === message.id)) return prev;
+        return { ...prev, messages: [...(prev.messages || []), message] };
+      });
+    },
+    onError({ error }) {
+      setPetActivityError(true);
+      showToast("对话出错: " + error);
+    }
+  });
+
+  const attachRunningTurn = async (convId) => {
+    if (streaming) return;
+    setStreaming(true);
+    setStreamingText("");
+    setStreamingTools([]);
+    setStreamingActivity(emptyActivity());
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      await resumeChatStream(convId, makeTurnHandlers(convId), controller.signal);
+      const full = await api.getConversation(convId);
+      setActiveConv(full);
+      setTodos(Array.isArray(full.todos) ? full.todos : []);
+    } catch {}
+    finally {
+      setStreaming(false);
+      setMediaProgress(null);
+      setApproval(null);
+      setStreamingText("");
+      setStreamingTools([]);
+      abortRef.current = null;
+    }
+  };
+
+  const handleSendMessage = async ({ content, images, attachments, mentions = [], mode, planMode = false, modelId }) => {
     let convId = activeConvId;
     let currentConv = activeConv;
     if (!convId || !currentConv) {
@@ -455,47 +549,8 @@ export default function App() {
     try {
       await sendChatMessage(
         convId,
-        { content, images, attachments, mode, modelId },
-        {
-          onUserMessage({ message, title }) {
-            setActiveConv((prev) =>
-              prev ? { ...prev, title: title || prev.title, messages: [...(prev.messages || []), message] } : prev
-            );
-          },
-          onDelta({ text }) {
-            setStreamingText((prev) => prev + text);
-          },
-          onActivity(data) { setStreamingActivity((prev) => reduceActivity(prev, data)); },
-          onToolStart(tc) {
-            setStreamingTools((prev) => [...prev, { ...tc, status: "running" }]);
-          },
-          onToolResult(tc) {
-            if (tc?.result?.appearanceChanged) loadAppearance().catch(() => {});
-            setStreamingTools((prev) =>
-              prev.map((item) => (item.id === tc.id ? { ...tc, status: "done" } : item))
-            );
-          },
-          onMediaProgress(p) { setMediaProgress(p); },
-          onApprovalRequest(p) { setApproval(p); },
-          onDone({ message }) {
-            if (soundRef.current && message.content && "speechSynthesis" in window) {
-              window.speechSynthesis.cancel();
-              const utterance = new SpeechSynthesisUtterance(message.content);
-              utterance.lang = "zh-CN";
-              const speakingBot = bots.find((b) => b.id === (message.botId || activeConv?.botId || activeBotId));
-              const voice = speakingBot?.voiceURI && window.speechSynthesis.getVoices().find((v) => v.voiceURI === speakingBot.voiceURI);
-              if (voice) utterance.voice = voice;
-              window.speechSynthesis.speak(utterance);
-            }
-            setActiveConv((prev) =>
-              prev ? { ...prev, messages: [...(prev.messages || []), message] } : prev
-            );
-          },
-          onError({ error }) {
-            setPetActivityError(true);
-            showToast("对话出错: " + error);
-          }
-        },
+        { content, images, attachments, mentions, mode, planMode, modelId },
+        makeTurnHandlers(convId),
         controller.signal
       );
       const list = await api.listConversations(searchQuery);
@@ -515,6 +570,7 @@ export default function App() {
   };
 
   const handleStopStreaming = () => {
+    if (activeConvId) api.stopTurn(activeConvId).catch(() => {});
     abortRef.current?.abort();
   };
 
@@ -840,9 +896,28 @@ export default function App() {
           approval={approval}
           onApproval={async (decision) => {
             if (!approval?.id) return;
-            await fetch("/api/approvals/" + approval.id, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision }) });
+            await api.resolveApproval(approval.id, decision);
             setApproval(null);
           }}
+          todos={todos}
+          queuedMessages={queuedMessages}
+          onEnqueueMessage={async (item) => {
+            if (!activeConvId) return;
+            try {
+              const res = await api.enqueueTurnMessage(activeConvId, item);
+              if (Array.isArray(res.queue)) setQueuedMessages(res.queue);
+              showToast(item.mode === "steer" ? "已插入补充说明，将在下一步生效" : "已加入排队");
+            } catch (err) {
+              showToast("操作失败: " + err.message);
+            }
+          }}
+          onReloadConversation={async () => {
+            if (!activeConvId) return;
+            const full = await api.getConversation(activeConvId);
+            setActiveConv(full);
+            setTodos(Array.isArray(full.todos) ? full.todos : []);
+          }}
+          onToast={(msg) => showToast(msg)}
           onOpenSettings={(t) => { setSettingsTab(t || "models"); setSettingsOpen(true); }}
           onConversationPatch={async (patch) => {
             let convId = activeConvId;

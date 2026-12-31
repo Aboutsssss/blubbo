@@ -12,6 +12,7 @@ import MemorySettings from "./MemorySettings.jsx";
 import PluginMarket from "./PluginMarket.jsx";
 import PetSettings from "./PetSettings.jsx";
 import AppearanceSettings from "./AppearanceSettings.jsx";
+import { CodingAgentsSettings } from "./CodingAgentsSettings.jsx";
 
 const GROUPS = [
   { title: "账户偏好", items: [
@@ -25,6 +26,7 @@ const GROUPS = [
   { title: "管理", items: [
     ["models", "模型"],
     ["bots", "智能体"],
+    ["coding-agents", "编程智能体"],
     ["memory", "记忆"],
     ["plugins", "插件"],
     ["channels", "频道"],
@@ -93,6 +95,7 @@ export default function SettingsHub(props) {
             {tab === "channels" && <ChannelsPage bots={bots} />}
             {tab === "logs" && <LogsPage />}
             {tab === "usage" && <UsagePage bots={bots} models={models} />}
+            {tab === "coding-agents" && <CodingAgentsSettings models={models} onToast={props.onToast} />}
             {tab === "models" ? null : null}
           </div>
         )}

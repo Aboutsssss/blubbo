@@ -29,6 +29,9 @@ marked.setOptions({ breaks: true, gfm: true });
 
 import GeneratedFiles from "./GeneratedFiles.jsx";
 import ActivityTimeline, { Shimmer } from "./ActivityTimeline.jsx";
+import { useMentionMenu, MentionMenu } from "./MentionMenu.jsx";
+import { FileChangesCard } from "./FileChangesCard.jsx";
+import { PlanActionCard, TodoListCard } from "./PlanTodoCard.jsx";
 
 export default function ChatView({
   floatingNav = null,
@@ -55,9 +58,16 @@ export default function ChatView({
   currentProjectId = null,
   onSelectProject,
   onProjectsChanged,
-  onBotSaved
+  onBotSaved,
+  todos = [],
+  queuedMessages = [],
+  onEnqueueMessage,
+  onReloadConversation,
+  onToast
 }) {
   const [input, setInput] = useState("");
+  const [mentions, setMentions] = useState([]);
+  const [planMode, setPlanMode] = useState(false);
   useEffect(() => {
     const id = conversation?.id;
     if (!id) return;
@@ -172,20 +182,39 @@ export default function ChatView({
     setImages((prev) => [...prev, ...loaded].slice(0, 6));
   };
 
-  const handleSend = () => {
-    if (streaming) return;
+  const mentionMenu = useMentionMenu({
+    conversationId: conversation?.id,
+    text: input,
+    setText: setInput,
+    textareaRef,
+    onPick: (item) => {
+      setMentions((prev) => prev.some((m) => m.id === item.id) ? prev : [...prev, item]);
+    }
+  });
+
+  const handleSend = (queueMode = null) => {
     const text = input.trim();
     if (parseSkinCommand(text)) return;
-    if (!text && images.length === 0 && docs.length === 0) return;
-    onSendMessage({ content: text, images, attachments: docs, mode: "chat", modelId: currentModel?.id });
+    if (!text && images.length === 0 && docs.length === 0 && mentions.length === 0) return;
+    if (streaming) {
+      onEnqueueMessage?.({ content: text, mode: queueMode || "queue", mentions, images, attachments: docs });
+      setInput("");
+      setMentions([]);
+      setImages([]);
+      setDocs([]);
+      return;
+    }
+    onSendMessage({ content: text, images, attachments: docs, mentions, mode: "chat", planMode, modelId: currentModel?.id });
     setInput("");
     setImages([]);
     setDocs([]);
+    setMentions([]);
     setMode("chat");
   };
 
   const handleKeyDown = (e) => {
     if (/^\s*\/skin/i.test(input)) { if (e.key === "Escape") setInput(""); return; }
+    if (mentionMenu.onKeyDown(e)) return;
     if (slash.onKeyDown(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -313,6 +342,29 @@ export default function ChatView({
                       </span>
                     )}
                   </div>
+                  {msg.role === "assistant" && msg.isPlan && (
+                    <PlanActionCard
+                      disabled={streaming}
+                      onExecute={() => {
+                        setPlanMode(false);
+                        onSendMessage({ content: "请按照上面的计划开始执行，并使用任务清单记录进度。", mode: "chat", planMode: false, modelId: currentModel?.id });
+                      }}
+                      onModify={() => {
+                        setPlanMode(true);
+                        setInput("请修改上面的计划：");
+                        textareaRef.current?.focus();
+                      }}
+                    />
+                  )}
+                  {msg.role === "assistant" && msg.checkpoint && (
+                    <FileChangesCard
+                      conversationId={conversation?.id}
+                      messageId={msg.id}
+                      checkpoint={msg.checkpoint}
+                      onReverted={onReloadConversation}
+                      onToast={onToast}
+                    />
+                  )}
                   {msg.role === "assistant" && <ActivityTimeline message={msg} />}
                   {msg.role === "assistant" && <GeneratedFiles message={msg} />}
                 </div>
@@ -333,6 +385,7 @@ export default function ChatView({
                       <Shimmer>{streamingActivity?.status || "正在思考"}</Shimmer>
                     )}
                   </div>
+                  <TodoListCard todos={todos} />
                   <ActivityTimeline live activity={streamingActivity} hideStatus={!streamingText} />
                   <GeneratedFiles activity={streamingActivity} />
                 </div>
@@ -353,13 +406,18 @@ export default function ChatView({
 
 
       {approval && (
-        <div className="approval-card" role="dialog" aria-label="操作审批">
-          <strong>需要你的批准</strong>
+        <div className="approval-card" role="dialog" aria-label="操作审批" data-testid="approval-card">
+          <strong>需要你的批准{approval.categoryLabel ? " · " + approval.categoryLabel : ""}{approval.toolName ? " (" + approval.toolName + ")" : ""}</strong>
           <p>{approval.summary}</p>
+          {approval.diff?.lines?.length > 0 && (
+            <pre className="approval-diff-preview">
+              {approval.diff.lines.slice(0, 40).map((l) => (l.type === "add" ? "+" : l.type === "del" ? "-" : " ") + (l.text ?? "")).join("\n")}
+            </pre>
+          )}
           <div className="approval-actions">
-            <button type="button" className="btn btn-primary" onClick={() => onApproval?.("allow")}>允许</button>
+            <button type="button" className="btn btn-primary" onClick={() => onApproval?.("allow")}>仅这一次</button>
+            <button type="button" className="btn" onClick={() => onApproval?.("allow_tool")}>这个工具本会话都允许</button>
             <button type="button" className="btn" onClick={() => onApproval?.("deny")}>拒绝</button>
-            <button type="button" className="btn" onClick={() => onApproval?.("always")}>本次会话总是允许</button>
           </div>
         </div>
       )}
@@ -411,6 +469,21 @@ export default function ChatView({
             </div>
           )}
 
+          <MentionMenu menu={mentionMenu} />
+          {mentions.length > 0 && (
+            <div className="mention-chips">
+              {mentions.map((m) => (
+                <span key={m.id} className="mention-chip">@{m.name}<button type="button" onClick={() => setMentions((prev) => prev.filter((x) => x.id !== m.id))}>×</button></span>
+              ))}
+            </div>
+          )}
+          {queuedMessages.length > 0 && (
+            <div className="queue-chips" data-testid="queue-chips">
+              {queuedMessages.map((q) => (
+                <span key={q.id} className="queue-chip">排队中：{String(q.content || "").slice(0, 32)}</span>
+              ))}
+            </div>
+          )}
           {/^\s*\/skin/i.test(input) ? null : slash.menu}
           <SkinCommandMenu input={input} onDone={() => setInput("")} />
           <SlashChips text={input} onRemove={slash.removeChip} />
@@ -450,9 +523,12 @@ export default function ChatView({
                 </FloatingLayer>
               )}
             </div>
-            <textarea ref={textareaRef} className="composer-textarea" aria-label="发送消息" placeholder="输入消息，/ 使用技能、插件或 MCP…"
-              value={input} onChange={(e) => { setInput(e.target.value); slash.onChange(e); }}
-              onSelect={slash.sync} onClick={slash.sync}
+            <button type="button" className={"plan-toggle-btn" + (planMode ? " active" : "")} title="计划模式：只读分析并生成执行计划" aria-pressed={planMode} onClick={() => setPlanMode((v) => !v)}>
+              计划模式
+            </button>
+            <textarea ref={textareaRef} className="composer-textarea" aria-label="发送消息" placeholder={streaming ? "正在工作中…可输入消息点击「排队」或「插话」" : "输入消息，@ 引用文件，/ 使用技能或插件…"}
+              value={input} onChange={(e) => { setInput(e.target.value); slash.onChange(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }}
+              onSelect={(e) => { slash.sync(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }} onClick={(e) => { slash.sync(e); mentionMenu.detect(e.target.value, e.target.selectionStart); }}
               onKeyDown={handleKeyDown} onPaste={handlePaste} rows={1} />
             <div className="composer-spacer" />
             <div className="composer-pop-wrap" ref={modelAnchor}>
@@ -487,10 +563,18 @@ export default function ChatView({
               <Mic size={18} />
             </button>
             {streaming ? (
-              <button className="round-send" title="停止生成" aria-label="停止生成" onClick={onStopStreaming}><Square size={12}/></button>
+              <>
+                {input.trim() && (
+                  <>
+                    <button type="button" className="btn-xs" title="等当前任务完成后自动发送" onClick={() => handleSend("queue")}>排队</button>
+                    <button type="button" className="btn-xs" title="下一步立即注入给智能体" onClick={() => handleSend("steer")}>插话</button>
+                  </>
+                )}
+                <button className="round-send" title="停止生成" aria-label="停止生成" onClick={onStopStreaming}><Square size={12}/></button>
+              </>
             ) : (
-              <button className="round-send" title="发送" aria-label="发送" onClick={handleSend}
-                disabled={!input.trim() && images.length === 0}><ArrowUp size={17}/></button>
+              <button className="round-send" title="发送" aria-label="发送" onClick={() => handleSend()}
+                disabled={!input.trim() && images.length === 0 && docs.length === 0 && mentions.length === 0}><ArrowUp size={17}/></button>
             )}
           </div>
         </div>

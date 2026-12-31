@@ -58,7 +58,7 @@ export function Navigation({ active, onNavigate }) {
 }
 
 export const PAGE_TITLES = {
-  groups:"群聊", search:"搜索", tasks:"任务", channels:"频道", memory:"记忆",
+  groups:"蜂巢", search:"搜索", tasks:"任务", channels:"频道", memory:"记忆",
   files:"文件", logs:"日志", usage:"用量", skills:"技能", mcp:"MCP", plugins:"插件",
   models:"模型", bots:"智能体", general:"设置"
 };
@@ -130,6 +130,6 @@ export function StatusBar({ model, streaming, onNavigate }) {
       <button onClick={()=>onNavigate("bots")}><Bot size={12}/>智能体</button>
       <button onClick={()=>onNavigate("tasks")}><Clock size={12}/>自动化{status?.scheduledTasks?" ("+status.scheduledTasks+")":""}{status?.runningTasks?" · 执行中":""}</button>
     </div>
-    <div><button onClick={()=>onNavigate("models")}>{model?.displayName || "未选择模型"}</button><span>v{status?.version || "1.0.2"}</span></div>
+    <div><button onClick={()=>onNavigate("models")}>{model?.displayName || "未选择模型"}</button><span>v{status?.version || "1.0.3"}</span></div>
   </footer>;
 }

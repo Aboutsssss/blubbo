@@ -7,6 +7,7 @@ import { checkFileAccess, logSandboxBlock } from "./sandbox.js";
 import { resolveWorkspaceTarget } from "./fs-paths.js";
 import { gateOfficeFile } from "./agent-tools.js";
 import { extractText } from "./files.js";
+import { summarizeFileDiff } from "./file-history.js";
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -530,7 +531,7 @@ function pageIndexes(spec, count) {
   return out;
 }
 
-export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker }) {
+export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, checkpoint = null, planMode = false }) {
   const disabled = new Set(settings?.globalDisabledPlugins || []);
   function enabled(id) { return !disabled.has(id); }
 
@@ -568,7 +569,7 @@ export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendE
       logSandboxBlock(conv, guard.error);
       throw new Error(guard.error);
     }
-    const ok = await gateOfficeFile({ conv: accessConv, settings, sendEvent, signal, bot, target: p, write: writing });
+    const ok = await gateOfficeFile({ conv: accessConv, settings, sendEvent, signal, bot, target: p, write: writing, toolName: writing ? "office_write" : "office_read" });
     if (!ok) throw new Error("用户拒绝访问该文件");
     if (!writing) {
       if (!fs.existsSync(p) || !fs.statSync(p).isFile()) throw new Error("文件不存在：" + p);
@@ -583,14 +584,22 @@ export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendE
     return p;
   }
 
-  function save(p, buffer, tool) {
+  async function save(p, buffer, tool) {
     if (signal?.aborted) throw new Error("已停止");
-    fs.mkdirSync(path.dirname(p), { recursive: true });
     const existed = fs.existsSync(p);
+    if (existed && settings?.confirmOverwriteWithDiff === true) {
+      let diff = null;
+      try { diff = await summarizeFileDiff(path.basename(p), fs.readFileSync(p), buffer); } catch {}
+      const ok = await gateOfficeFile({ conv, settings, sendEvent, signal, bot, target: p, write: true, toolName: tool, diff, forceAsk: true });
+      if (!ok) throw new Error("用户拒绝覆盖该办公文件");
+    }
+    if (checkpoint) checkpoint.captureBefore(p);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
     const temp = p + "." + process.pid + "." + Math.random().toString(36).slice(2) + ".tmp";
     try {
       fs.writeFileSync(temp, buffer);
       fs.renameSync(temp, p);
+      if (checkpoint) checkpoint.captureAfter(p, tool);
     } finally {
       try { if (fs.existsSync(temp)) fs.unlinkSync(temp); } catch {}
     }
@@ -606,6 +615,7 @@ export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendE
 
   const registered = [];
   function add(pluginIndex, name, description, properties, required, run) {
+    if (planMode && !name.startsWith("read_")) return;
     const plugin = OFFICE_PLUGINS[pluginIndex];
     if (!enabled(plugin.id)) return;
     if (activeBotFilter && !activeBotFilter(plugin.id)) return;
@@ -746,7 +756,7 @@ export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendE
       const pages = await merged.copyPages(src, src.getPageIndices());
       pages.forEach((pg) => merged.addPage(pg));
     }
-    return { ...save(dest, Buffer.from(await merged.save()), "merge_pdf"), pages: merged.getPageCount() };
+    return { ...(await save(dest, Buffer.from(await merged.save()), "merge_pdf")), pages: merged.getPageCount() };
   });
 
   add(3, "split_pdf", "提取 PDF 指定页面并保存为新文件；设置 eachPage 为 true 时，每一页分别保存为一个 PDF。页码从 1 开始。", {
@@ -775,7 +785,7 @@ export function registerOfficeTools({ tools, toolRegistry, conv, settings, sendE
       const doc = await PDFDocument.create();
       const copied = await doc.copyPages(src, groups[i]);
       copied.forEach((pg) => doc.addPage(pg));
-      results.push(save(planned[i], Buffer.from(await doc.save()), "split_pdf"));
+      results.push(await save(planned[i], Buffer.from(await doc.save()), "split_pdf"));
     }
     return { ok: true, files: results.flatMap((r) => r.files || []), paths: results.map((r) => r.path) };
   });

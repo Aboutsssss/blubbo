@@ -30,7 +30,7 @@ var iconData []byte
 const (
 	appName     = "Blubbo"
 	defaultPort = 8795
-	version     = "1.0.2"
+	version     = "1.0.3"
 )
 
 var (
@@ -282,7 +282,10 @@ func startNode() error {
 	cmd.Dir = app
 	cmd.Stdout = out
 	cmd.Stderr = out
+	runtimeDir := filepath.Join(exeDir, "runtime")
+	pathVal := runtimeDir + string(os.PathListSeparator) + os.Getenv("PATH")
 	cmd.Env = append(os.Environ(),
+		"PATH="+pathVal,
 		"PORT="+strconv.Itoa(port),
 		"HOST=127.0.0.1",
 		"BLUBBO_DATA_DIR="+dataDir,
@@ -378,6 +381,7 @@ func onReady() {
 	restart := systray.AddMenuItem("重启", "重新启动 Blubbo 服务")
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("退出", "退出 Blubbo")
+	go pollNotifications()
 	go func() {
 		for {
 			select {
@@ -407,5 +411,59 @@ func onExit() {
 	logf("launcher exit")
 	if mutexH != 0 {
 		windows.CloseHandle(mutexH)
+	}
+}
+
+type pollResp struct {
+	Cursor int `json:"cursor"`
+	Items  []struct {
+		ID    int    `json:"id"`
+		Title string `json:"title"`
+		Body  string `json:"body"`
+		Kind  string `json:"kind"`
+	} `json:"items"`
+}
+
+func showBalloon(title, body string) {
+	esc := func(s string) string { return strings.ReplaceAll(s, "'", "''") }
+	script := "Add-Type -AssemblyName System.Windows.Forms; " +
+		"$n = New-Object System.Windows.Forms.NotifyIcon; " +
+		"$n.Icon = [System.Drawing.SystemIcons]::Information; " +
+		"$n.Visible = $true; " +
+		"$n.ShowBalloonTip(5000, '" + esc(title) + "', '" + esc(body) + "', [System.Windows.Forms.ToolTipIcon]::Info); " +
+		"Start-Sleep -Seconds 6; $n.Dispose()"
+	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-Command", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	_ = cmd.Start()
+}
+
+func pollNotifications() {
+	cursor := 0
+	client := http.Client{Timeout: 3 * time.Second}
+	for !quitting {
+		time.Sleep(4 * time.Second)
+		if quitting || curPort <= 0 {
+			continue
+		}
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/notifications/poll?since=%d", curPort, cursor))
+		if err != nil {
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
+		resp.Body.Close()
+		var pr pollResp
+		if json.Unmarshal(b, &pr) != nil {
+			continue
+		}
+		if pr.Cursor > cursor {
+			cursor = pr.Cursor
+		}
+		for _, it := range pr.Items {
+			title := it.Title
+			if title == "" {
+				title = "Blubbo"
+			}
+			showBalloon(title, it.Body)
+		}
 	}
 }

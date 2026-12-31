@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { normalizeMode } from "./agent-tools.js";
+import { gateTool, resolveApproval } from "./approvals.js";
 import { saveFileBuffer } from "./files.js";
 import { mediaAttachment } from "./media.js";
 import { addLog } from "./monitor.js";
@@ -405,31 +406,18 @@ export async function performComputerAction(action, params = {}, { signal } = {}
 }
 
 // ---------- approval ----------
-async function gateComputer({ conv, settings, sendEvent, signal, bot, summary }) {
-  const mode = normalizeMode(conv.permissionMode, normalizeMode(settings.defaultPermissionMode, "auto"));
-  if (mode === "full") {
-    addLog({ type: "approval", level: "info", conversationId: conv.id, botId: bot?.id, botName: bot?.name, message: "已放行（完全访问）：" + summary });
-    return true;
-  }
-  // 每次询问与自动审批：电脑操控直接操作真实键鼠，逐个动作询问。
-  const id = "computer-" + Math.random().toString(36).slice(2);
-  sendEvent("approval_request", { id, kind: "computer", summary, mode, risky: true, computer: true });
-  const decision = await new Promise((resolve) => {
-    pendingComputer.set(id, resolve);
-    const onAbort = () => resolve("deny");
-    signal?.addEventListener("abort", onAbort, { once: true });
-    stopListeners.add(onAbort);
-    setTimeout(() => { if (pendingComputer.has(id)) resolve("deny"); }, 10 * 60 * 1000).unref?.();
+async function gateComputer({ conv, settings, sendEvent, signal, bot, summary, toolName = "computer" }) {
+  const res = await gateTool({
+    category: "computer", toolName, kind: "computer", summary, risky: true,
+    conv, settings, sendEvent, signal, bot
   });
-  pendingComputer.delete(id);
-  sendEvent("approval_resolved", { decision, summary });
-  addLog({ type: "approval", level: decision === "allow" ? "info" : "warn", conversationId: conv.id, botId: bot?.id, message: (decision === "allow" ? "用户允许：" : "用户拒绝或超时：") + summary });
-  return decision === "allow";
+  return res.allowed;
 }
 
 const pendingComputer = new Map();
 
 export function resolveComputerApproval(id, decision) {
+  if (resolveApproval(id, decision)) return true;
   const resolve = pendingComputer.get(id);
   if (!resolve) return false;
   pendingComputer.delete(id);
@@ -481,8 +469,9 @@ function describe(action, a) {
   return action;
 }
 
-export function registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia }) {
+export function registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia, planMode = false }) {
   if (settings.computerControlEnabled !== true) return;
+  if (planMode) return;
   for (const [name, description, props] of TOOL_DEFS) {
     const tool = {
       fullName: name,
@@ -502,7 +491,7 @@ export function registerComputerTools({ tools, toolRegistry, conv, settings, sen
       run: async (args) => {
         const action = ACTION_OF[name];
         const summary = "电脑操控 · " + describe(action, args || {});
-        const allowed = await gateComputer({ conv, settings, sendEvent, signal, bot, summary });
+        const allowed = await gateComputer({ conv, settings, sendEvent, signal, bot, toolName: name, summary });
         if (!allowed) return { ok: false, denied: true, error: "用户未允许这次电脑操控" };
         const result = await performComputerAction(action, args || {}, { signal });
         if (action === "screenshot") {

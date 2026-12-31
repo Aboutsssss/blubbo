@@ -130,7 +130,7 @@ export default function SettingsView({
     enabledMcpIds: [],
     enabledPluginIds: ["web-search", "web-fetch", "office-pptx", "office-xlsx", "office-docx", "office-pdf"],
     temperature: 0.7,
-    maxSteps: 8
+    maxSteps: 50
   };
   const [botForm, setBotForm] = useState(emptyBot);
   const [showBotForm, setShowBotForm] = useState(false);
@@ -218,7 +218,7 @@ export default function SettingsView({
     const payload = {
       ...botForm,
       temperature: Number(botForm.temperature) || 0.7,
-      maxSteps: Number(botForm.maxSteps) || 8
+      maxSteps: Number(botForm.maxSteps) || 50
     };
     if (botForm.id) {
       await actions.updateBot(botForm.id, payload);
@@ -719,7 +719,7 @@ export default function SettingsView({
                         <input
                           type="number"
                           min="1"
-                          max="20"
+                          max="200"
                           className="text-input"
                           value={botForm.maxSteps}
                           onChange={(e) => setBotForm({ ...botForm, maxSteps: e.target.value })}
@@ -1243,6 +1243,82 @@ export default function SettingsView({
                           <option value="auto">自动审批</option>
                           <option value="full">完全访问</option>
                         </select>
+                      </div>
+                    </div>
+
+                    <div className="settings-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+                      <div>
+                        <div>细粒度工具审批策略</div>
+                        <div className="ws-muted">在「自动审批」模式下，按工具类别分别设为 自动 / 询问 / 禁止。高危命令与沙箱边界始终受保护。</div>
+                      </div>
+                      <table className="policy-table" data-testid="tool-policies-table">
+                        <thead><tr><th>工具类别</th><th>说明</th><th>策略</th></tr></thead>
+                        <tbody>
+                          {[
+                            ["read", "读取", "读取文件、列目录、网页搜索、查看屏幕"],
+                            ["write", "写文件", "创建/修改文件、生成办公文档"],
+                            ["command", "执行命令", "运行本机 Shell 命令与编程智能体"],
+                            ["browser", "浏览器", "打开网页、点击、输入、上传与下载"],
+                            ["computer", "电脑操控", "真实鼠标与键盘操作"],
+                            ["mcp", "MCP 工具", "外部 MCP 服务器工具调用"],
+                            ["send", "对外发送", "发送邮件、消息或外部发布动作"]
+                          ].map(([key, label, desc]) => {
+                            const defaults = { read: "auto", write: "auto", command: "ask", browser: "ask", computer: "ask", mcp: "ask", send: "ask" };
+                            const cur = (settings?.toolPolicies && settings.toolPolicies[key]) || defaults[key];
+                            return (
+                              <tr key={key}>
+                                <td><strong>{label}</strong></td>
+                                <td className="ws-muted">{desc}</td>
+                                <td>
+                                  <select
+                                    className="select-input"
+                                    aria-label={"策略-" + label}
+                                    value={cur}
+                                    onChange={(e) => onSaveSettings?.({ toolPolicies: { ...defaults, ...(settings?.toolPolicies || {}), [key]: e.target.value } })}
+                                  >
+                                    <option value="auto">自动</option>
+                                    <option value="ask">询问</option>
+                                    <option value="deny">禁止</option>
+                                  </select>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="settings-row">
+                      <div><div>覆盖已有文件前显示 Diff 确认</div><div className="ws-muted">开启后，每次覆写已有文件前都会弹出 Diff 对比审批卡片。</div></div>
+                      <div className="settings-row-control">
+                        <input type="checkbox" aria-label="覆盖已有文件前显示 Diff 确认" checked={Boolean(settings?.confirmOverwriteWithDiff)} onChange={(e) => onSaveSettings?.({ confirmOverwriteWithDiff: e.target.checked })} />
+                      </div>
+                    </div>
+
+                    <div className="settings-row">
+                      <div><div>任务完成 / 等待审批通知</div><div className="ws-muted">在后台运行长任务时，通过浏览器通知和 Windows 托盘气泡提醒你。</div></div>
+                      <div className="settings-row-control">
+                        <input type="checkbox" aria-label="任务完成通知" checked={settings?.notificationsEnabled !== false} onChange={(e) => {
+                          const v = e.target.checked;
+                          if (v && typeof Notification !== "undefined" && Notification.permission === "default") {
+                            Notification.requestPermission().catch(() => {});
+                          }
+                          onSaveSettings?.({ notificationsEnabled: v });
+                        }} />
+                      </div>
+                    </div>
+
+                    <div className="settings-row">
+                      <div><div>默认最大工具调用步数（长任务）</div><div className="ws-muted">默认 50 步，最高支持 200 步。</div></div>
+                      <div className="settings-row-control">
+                        <input type="number" min="1" max="200" className="text-input" style={{ width: 90 }} value={settings?.defaultMaxSteps || 50} onChange={(e) => onSaveSettings?.({ defaultMaxSteps: Math.max(1, Math.min(200, Number(e.target.value) || 50)) })} />
+                      </div>
+                    </div>
+
+                    <div className="settings-row">
+                      <div><div>命令执行超时（秒）</div><div className="ws-muted">单次 Shell 命令最长等待时间，默认 120 秒（后台命令不受此限）。</div></div>
+                      <div className="settings-row-control">
+                        <input type="number" min="10" max="1800" className="text-input" style={{ width: 90 }} value={settings?.commandTimeoutSec || 120} onChange={(e) => onSaveSettings?.({ commandTimeoutSec: Math.max(10, Math.min(1800, Number(e.target.value) || 120)) })} />
                       </div>
                     </div>
                   </div>

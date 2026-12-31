@@ -36,7 +36,7 @@ export default function RecycleBin({ bots = [] }) {
       <div className="recycle-head">
         <div>
           <h2>回收站</h2>
-          <p className="ws-muted">已归档的对话和群聊。恢复后会回到原来的列表；永久删除后无法恢复。</p>
+          <p className="ws-muted">已归档的对话和蜂巢。恢复后会回到原来的列表；永久删除后无法恢复。</p>
         </div>
         <div className="ws-actions">
           <button type="button" className="btn btn-sm" disabled={!selected.length} onClick={() => { if (window.confirm("永久删除选中的 " + selected.length + " 个对话？删除后无法恢复。")) remove(selected); }}>删除所选</button>
@@ -54,7 +54,7 @@ export default function RecycleBin({ bots = [] }) {
                 <span className="recycle-avatar">{item.isGroup ? "👥" : bot ? <BotAvatar bot={bot} size={24} /> : "💬"}</span>
                 <div className="recycle-meta">
                   <strong>{item.title}</strong>
-                  <span className="ws-muted">{item.isGroup ? "群聊" : (bot?.name || "智能体")} · {item.messageCount} 条消息 · 归档于 {new Date(item.archivedAt).toLocaleString()}</span>
+                  <span className="ws-muted">{item.isGroup ? "蜂巢" : (bot?.name || "智能体")} · {item.messageCount} 条消息 · 归档于 {new Date(item.archivedAt).toLocaleString()}</span>
                 </div>
                 <button type="button" className="btn btn-sm" onClick={() => restore(item.id)}>恢复</button>
                 <button type="button" className="btn btn-sm danger" onClick={() => { if (window.confirm("永久删除「" + item.title + "」？删除后无法恢复。")) remove([item.id]); }}>永久删除</button>

@@ -9,6 +9,10 @@ import {
 import { getSkillByName, listSkills, getSkill } from "./skills.js";
 import { registerPetBuilderTools } from "./pets.js";
 import { registerAppearanceTools } from "./appearance.js";
+import { gateTool } from "./approvals.js";
+import { createTurnCheckpoint } from "./file-history.js";
+import { resolveMentions } from "./mentions.js";
+import { registerCodingAgentTools, codingAgentsPrompt } from "./coding-agents.js";
 import { executePluginTool, getPluginToolsForBot } from "./plugins.js";
 import { callMcpTool, getMcpToolsForBot } from "./mcp-manager.js";
 import { streamCompletion } from "./llm.js";
@@ -102,7 +106,16 @@ async function executeChatTurn({
   actingBotId,
   group = false,
   attachments = [],
-  mode = "chat"
+  mentions = [],
+  mode = "chat",
+  planMode = false,
+  consumeSteer = null,
+  extraTools = null,
+  extraSystemPrompt = "",
+  parallelTools = false,
+  maxStepsOverride = null,
+  ephemeralWorkerPrompt = "",
+  skipPersistMessage = false
 }) {
   const conversations = getConversations();
   const convIdx = conversations.findIndex((c) => c.id === conversationId);
@@ -145,6 +158,10 @@ async function executeChatTurn({
       }
       savedAttachments.push(entry);
     }
+  }
+  if (!group && Array.isArray(mentions) && mentions.length) {
+    const resolved = await resolveMentions(mentions, { conv, bot });
+    for (const item of [...(resolved?.images || []), ...(resolved?.attachments || [])]) savedAttachments.push(item);
   }
   const turnImages = savedAttachments.filter((a) => a.kind === "image");
 
@@ -267,6 +284,7 @@ async function executeChatTurn({
 
   const mcpTools = await getMcpToolsForBot(bot.enabledMcpIds || []);
   for (const mt of mcpTools) {
+    if (planMode && /write|create|delete|remove|update|post|send|put|patch|exec|run/i.test(mt.name)) continue;
     tools.push({
       fullName: mt.fullName,
       source: "mcp",
@@ -279,6 +297,16 @@ async function executeChatTurn({
       sourceName: mt.serverName,
       displayName: mt.name,
       async run(args) {
+        const isSend = /send|mail|email|slack|post|publish|tweet|message/i.test(mt.name);
+        const g = await gateTool({
+          category: isSend ? "send" : "mcp",
+          toolName: mt.fullName,
+          kind: "mcp",
+          summary: `MCP 工具 ${mt.serverName} / ${mt.name}` + (args && Object.keys(args).length ? " " + JSON.stringify(args).slice(0, 120) : ""),
+          risky: isSend || /delete|remove|drop|exec|run/i.test(mt.name),
+          conv, settings, sendEvent, signal, bot
+        });
+        if (!g.allowed) return { denied: true, error: g.error || "用户拒绝调用 MCP 工具" };
         return await callMcpTool(mt.serverId, mt.name, args);
       }
     });
@@ -286,12 +314,79 @@ async function executeChatTurn({
 
   const environment = await initEnvironment();
   const fileTracker = createFileTracker({ conv, bot, sendEvent });
-  const agentCtx = registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, environment });
-  const officeTools = registerOfficeTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, environment });
+  const checkpoint = planMode ? null : createTurnCheckpoint({ conv, workspacePath: conv.workspacePath || "" });
+  const agentCtx = registerAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, environment, checkpoint, planMode });
+  const officeTools = registerOfficeTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, environment, checkpoint, planMode });
   const generatedMedia = [];
-  registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia });
-  registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia });
-  registerAppearanceTools({ tools, toolRegistry, conv, settings, sendEvent, signal });
+  registerBrowserTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, generatedMedia, fileTracker, planMode });
+  registerComputerTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, model, generatedMedia, planMode });
+  if (!planMode) registerAppearanceTools({ tools, toolRegistry, conv, settings, sendEvent, signal });
+  const codingAgentNames = registerCodingAgentTools({ tools, toolRegistry, conv, settings, sendEvent, signal, bot, fileTracker, checkpoint, planMode });
+
+  if (!planMode && !ephemeralWorkerPrompt) {
+    tools.push({
+      fullName: "update_todos",
+      source: "agent",
+      sourceName: "任务清单",
+      description: "创建或更新当前任务的待办清单（供用户实时查看进度）。每项包含 id、content、status（pending / in_progress / completed / cancelled）。执行多步骤或复杂计划时调用。",
+      parameters: {
+        type: "object",
+        properties: {
+          todos: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string" },
+                content: { type: "string" },
+                status: { type: "string", enum: ["pending", "in_progress", "completed", "cancelled"] }
+              },
+              required: ["content", "status"]
+            }
+          }
+        },
+        required: ["todos"]
+      }
+    });
+    toolRegistry.set("update_todos", {
+      kind: "agent",
+      sourceName: "任务清单",
+      displayName: "update_todos",
+      async run(args) {
+        const list = (Array.isArray(args?.todos) ? args.todos : []).map((t, i) => ({
+          id: String(t.id || ("todo_" + (i + 1))),
+          content: String(t.content || "").trim(),
+          status: ["pending", "in_progress", "completed", "cancelled"].includes(t.status) ? t.status : "pending"
+        })).filter((t) => t.content);
+        const cs = getConversations();
+        const ci = cs.findIndex((c) => c.id === conversationId);
+        if (ci !== -1) {
+          cs[ci].todos = list;
+          saveConversations(cs);
+        }
+        sendEvent("todos_updated", { todos: list });
+        return { ok: true, count: list.length, todos: list };
+      }
+    });
+  }
+
+  if (Array.isArray(extraTools)) {
+    for (const et of extraTools) {
+      tools.push({
+        fullName: et.fullName,
+        source: et.source || "hive",
+        sourceName: et.sourceName || "蜂巢协作",
+        description: et.description,
+        parameters: et.parameters
+      });
+      toolRegistry.set(et.fullName, {
+        kind: et.source || "hive",
+        sourceName: et.sourceName || "蜂巢协作",
+        displayName: et.displayName || et.fullName,
+        run: et.run
+      });
+    }
+  }
 
   const memFlags = memorySettings();
   const botUsesMemory = bot.useLongTermMemory !== false;
@@ -442,9 +537,20 @@ async function executeChatTurn({
   if (!hasImageModel) {
     systemPrompt += "\n\n当前没有配置生图模型。如果用户要求生成图片，请明确告诉用户：" + missingMedia("image") + "不要声称已经生成图片。";
   }
+  if (codingAgentNames.length) {
+    systemPrompt += codingAgentsPrompt(codingAgentNames);
+  }
+  if (planMode) {
+    systemPrompt += "\n\n【计划模式已开启】你当前只能使用只读工具（读取文件、列出目录、搜索、查看网页等），不能修改文件、不能执行命令。请先调研现状，然后给出清晰、分步骤的可执行计划（包含目标、涉及文件、步骤清单和潜在风险），等待用户点击「执行计划」后再实际改动。";
+  } else if (!ephemeralWorkerPrompt) {
+    systemPrompt += "\n执行多步骤复杂任务时，可调用 update_todos 实时维护任务清单让用户看到进展。";
+  }
   if (group) {
     const participants = bots.filter((b) => (conv.participantBotIds || []).includes(b.id)).map((b) => b.name);
-    systemPrompt += "\n\n你正在参与群聊。当前你的身份是「" + bot.name + "」，其他参与者：" + participants.filter((n) => n !== bot.name).join("、") + "。请以自己的身份回答，可以参考其他智能体之前的发言。";
+    systemPrompt += "\n\n你正在参与蜂巢协作。当前你的身份是「" + bot.name + "」，其他成员：" + participants.filter((n) => n !== bot.name).join("、") + "。请以自己的身份回答，可以参考其他智能体之前的发言。";
+  }
+  if (extraSystemPrompt) {
+    systemPrompt += "\n" + extraSystemPrompt;
   }
 
   const slashCommands = await resolveSlashCommands(bot, userText);
@@ -483,7 +589,9 @@ async function executeChatTurn({
       return item;
     }));
 
-  if (group) {
+  if (ephemeralWorkerPrompt) {
+    workingMessages.push({ role: "user", content: ephemeralWorkerPrompt });
+  } else if (group) {
     const lastUser = [...conv.messages].reverse().find((m) => m.role === "user");
     workingMessages.push({
       role: "user",
@@ -491,7 +599,9 @@ async function executeChatTurn({
     });
   }
 
-  const maxSteps = conv.isPetBuilder ? 20 : Math.min(Math.max(Number(bot.maxSteps) || 8, 1), 20);
+  const defaultSteps = Math.max(1, Math.min(200, Number(settings.defaultMaxSteps) || 50));
+  const rawSteps = maxStepsOverride != null ? Number(maxStepsOverride) : (Number(bot.maxSteps) || defaultSteps);
+  const maxSteps = conv.isPetBuilder ? 20 : Math.min(Math.max(rawSteps, 1), 200);
   const allToolRecords = [];
   let finalText = "";
 
@@ -499,6 +609,15 @@ async function executeChatTurn({
   let hitMaxSteps = true;
   for (let step = 0; step < maxSteps; step++) {
     if (signal?.aborted) throw Object.assign(new Error("已停止"), { name: "AbortError" });
+    if (typeof consumeSteer === "function") {
+      const steers = consumeSteer();
+      for (const st of steers) {
+        const steerText = String(st.content || "").trim();
+        if (!steerText) continue;
+        workingMessages.push({ role: "user", content: "【用户插话补充】" + steerText });
+        sendEvent("steer_injected", { content: steerText });
+      }
+    }
     let stepText = "";
     let streamedReasoning = false;
     const started = Date.now();
@@ -596,32 +715,28 @@ async function executeChatTurn({
     });
 
     // Execute each tool call
-    for (const tc of toolCalls) {
+    const executeOneToolCall = async (tc) => {
       const pendingIndex = pendingSlashTools.indexOf(tc.name);
-      if (pendingIndex >= 0) pendingSlashTools.splice(pendingIndex, 1);
+      if (pendingIndex !== -1) pendingSlashTools.splice(pendingIndex, 1);
       const reg = toolRegistry.get(tc.name);
       let parsedArgs = {};
-      try {
-        parsedArgs = tc.argumentsRaw ? JSON.parse(tc.argumentsRaw) : {};
-      } catch {
-        parsedArgs = { _raw: tc.argumentsRaw };
+      if (tc.arguments && typeof tc.arguments === "object") {
+        parsedArgs = tc.arguments;
+      } else {
+        try { parsedArgs = tc.argumentsRaw ? JSON.parse(tc.argumentsRaw) : {}; } catch { parsedArgs = { _raw: tc.argumentsRaw }; }
       }
-
       const record = {
         id: tc.id,
-        name: reg?.displayName || tc.name,
         fullName: tc.name,
-        source: reg?.kind || "unknown",
-        sourceName: reg?.sourceName || "未知来源",
+        name: reg?.displayName || tc.name,
+        sourceName: reg?.sourceName || "未知工具",
+        kind: reg?.kind || "unknown",
         arguments: parsedArgs,
         result: null,
         isError: false,
         durationMs: 0
       };
-
-      const toolName = record.name || tc.name;
-      const toolLabel = tc.name === "generate_image" ? "正在生成图片" : tc.name === "generate_video" ? "正在生成视频" : "正在调用 " + toolDisplayName(tc.name, toolName);
-      activity.startTool(record, toolLabel);
+      activity.startTool(record);
       sendEvent("tool_call_start", record);
       const t0 = Date.now();
       try {
@@ -652,7 +767,18 @@ async function executeChatTurn({
       }
       activity.endTool(record);
       sendEvent("tool_call_result", record);
+      return { tc, record, computerImage };
+    };
 
+    const outcomes = parallelTools && toolCalls.length > 1
+      ? await Promise.all(toolCalls.map(executeOneToolCall))
+      : await (async () => {
+          const out = [];
+          for (const tc of toolCalls) out.push(await executeOneToolCall(tc));
+          return out;
+        })();
+
+    for (const { tc, record, computerImage } of outcomes) {
       workingMessages.push({
         role: "tool",
         toolCallId: tc.id,
@@ -725,8 +851,10 @@ async function executeChatTurn({
     sendEvent("delta", { text: finalText });
   }
 
+  const msgId = uid("msg");
+  const committedCheckpoint = checkpoint ? checkpoint.commit(msgId) : null;
   const assistantMsg = {
-    id: uid("msg"),
+    id: msgId,
     role: "assistant",
     botId: bot.id,
     botName: bot.name,
@@ -737,18 +865,21 @@ async function executeChatTurn({
     modelName: model.displayName,
     media: generatedMedia,
     generatedFiles: fileTracker.list(),
+    ...(committedCheckpoint ? { checkpoint: committedCheckpoint } : {}),
+    ...(planMode ? { isPlan: true } : {}),
     visionNote,
     ...(lastReasoning ? { reasoningContent: lastReasoning } : {}),
     createdAt: new Date().toISOString()
   };
 
-  // Reload conversations in case metadata changed during streaming
-  const freshConvs = getConversations();
-  const idx = freshConvs.findIndex((c) => c.id === conversationId);
-  if (idx !== -1) {
-    freshConvs[idx].messages.push(assistantMsg);
-    freshConvs[idx].updatedAt = new Date().toISOString();
-    saveConversations(freshConvs);
+  if (!skipPersistMessage) {
+    const freshConvs = getConversations();
+    const idx = freshConvs.findIndex((c) => c.id === conversationId);
+    if (idx !== -1) {
+      freshConvs[idx].messages.push(assistantMsg);
+      freshConvs[idx].updatedAt = new Date().toISOString();
+      saveConversations(freshConvs);
+    }
   }
 
   sendEvent("done", { message: assistantMsg });

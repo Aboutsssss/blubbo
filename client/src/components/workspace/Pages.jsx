@@ -20,7 +20,7 @@ export function SearchPage({ bots, onOpenConversation }) {
     reloadSearch();
   }), [reloadSearch, setSearchData]);
   return <>
-    <Header title="搜索" description="搜索单人对话和群聊的标题及消息内容。" />
+    <Header title="搜索" description="搜索单人对话和蜂巢的标题及消息内容。" />
     <div className="ws-toolbar">
       <div className="ws-search"><Search size={16} /><input autoFocus className="text-input" aria-label="搜索全部对话" placeholder="输入关键词…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
       <BotSelect bots={bots} value={botId} onChange={setBotId} all />
@@ -34,7 +34,7 @@ export function SearchPage({ bots, onOpenConversation }) {
         <button type="button" className="ws-result ws-result-open" onClick={() => onOpenConversation(r.id, r.isGroup)}>
         <div className="ws-between"><strong>{r.title}</strong><span className="ws-muted">{fmt(r.updatedAt)}</span></div>
         <div className="ws-snippet">{r.snippet || "暂无消息"}</div>
-        <div className="ws-actions"><span className="badge">{r.isGroup ? "群聊" : (bots.find((b) => b.id === r.botId)?.name || "已删除的智能体")}</span><span className="ws-muted">{r.messageCount} 条消息{query && r.matchCount ? " · " + r.matchCount + " 条匹配" : ""}</span></div>
+        <div className="ws-actions"><span className="badge">{r.isGroup ? "蜂巢" : (bots.find((b) => b.id === r.botId)?.name || "已删除的智能体")}</span><span className="ws-muted">{r.messageCount} 条消息{query && r.matchCount ? " · " + r.matchCount + " 条匹配" : ""}</span></div>
       </button>
         <button type="button" className="icon-btn danger ws-result-delete" title="删除对话" aria-label={"删除对话 " + (r.title || "新对话")}
           onClick={(ev) => { ev.stopPropagation(); requestDeleteConversation(r); }}><Trash2 size={16} /></button>
