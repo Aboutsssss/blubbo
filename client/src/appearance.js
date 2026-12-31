@@ -68,6 +68,36 @@ function backgroundUrl(bg) {
   return "";
 }
 
+let forestImageKey = "";
+let forestImageToken = 0;
+const forestDimensions = new Map();
+
+function applyForestBackground(root, url) {
+  if (!url) {
+    forestImageKey = "";
+    forestImageToken++;
+    root.removeAttribute("data-forest-lowres");
+    return;
+  }
+  const applySize = (d) => {
+    const low = d.width < 1600 || d.height < 900;
+    if (low) root.setAttribute("data-forest-lowres", "");
+    else root.removeAttribute("data-forest-lowres");
+  };
+  if (forestDimensions.has(url)) { forestImageKey = url; forestImageToken++; applySize(forestDimensions.get(url)); return; }
+  if (forestImageKey === url) return;
+  forestImageKey = url;
+  const token = ++forestImageToken;
+  root.removeAttribute("data-forest-lowres");
+  const img = new Image();
+  img.onload = () => {
+    const d = { width: img.naturalWidth, height: img.naturalHeight };
+    forestDimensions.set(url, d);
+    if (token === forestImageToken) applySize(d);
+  };
+  img.src = url;
+}
+
 export function applyAppearance(appearance, skins, { preview } = {}) {
   const a = appearance || {};
   const all = skins || state.skins || [];
@@ -109,6 +139,7 @@ export function applyAppearance(appearance, skins, { preview } = {}) {
     root.removeAttribute("data-bg");
     root.style.removeProperty("--app-bg-image");
   }
+  applyForestBackground(root, skin?.id === "forest-campfire" ? url : "");
 
   // customCSS only while this skin is active
   let styleEl = document.getElementById("blubbo-skin-css");
@@ -140,12 +171,26 @@ export async function loadAppearance() {
 }
 
 export async function updateAppearance(patch) {
+  const previousSkin = state.appearance?.skin;
   const res = await fetch("/api/appearance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "保存失败");
   state = { ...state, backgrounds: data.backgrounds || state.backgrounds, customBackgrounds: data.customBackgrounds || state.customBackgrounds };
   applyAppearance(data.appearance, data.skins || state.skins);
+  if (data.appearance?.skin === "forest-campfire" && previousSkin !== "forest-campfire") {
+    forestPromptOpen = true;
+    window.dispatchEvent(new Event("blubbo-forest-background"));
+  } else if (data.appearance?.skin !== "forest-campfire" && forestPromptOpen) {
+    setForestPromptOpen(false);
+  }
   return data;
+}
+
+let forestPromptOpen = false;
+export function getForestPromptOpen() { return forestPromptOpen; }
+export function setForestPromptOpen(open) {
+  forestPromptOpen = Boolean(open);
+  window.dispatchEvent(new Event("blubbo-forest-background"));
 }
 
 export async function refreshAppearance() { return loadAppearance(); }

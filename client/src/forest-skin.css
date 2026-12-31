@@ -1,0 +1,426 @@
+/* 林间篝火: colors and generated light effects only; background artwork is supplied by the user. */
+html:root[data-skin="forest-campfire"] {
+  --forest-panel: rgba(24, 57, 59, .72);
+  --forest-panel-strong: rgba(17, 45, 47, .84);
+  --forest-line: rgba(215, 232, 211, .20);
+  --forest-crimson: #782f40;
+  --forest-crimson-text: #fff3e4;
+  --forest-firefly: #e6f5a3;
+  --forest-glass: 14px;
+  --user-bubble: #782f40;
+  --bg-hover: #294d4e;
+  --bg-active: #713142;
+  --code-bg: #081d1e;
+  --text-dim: #b9cdc3;
+  --surface: var(--bg-card);
+  --surface-alt: var(--bg-elevated);
+  --bg-main: var(--bg);
+  --muted: var(--text-muted);
+  --hover: var(--bg-hover);
+  --chip-bg: #713142;
+  --bot-hover: rgba(220,235,215,.10);
+  --bot-active: var(--forest-crimson);
+  --bot-text: var(--text);
+  --bot-muted: var(--text-muted);
+  --success: #d4eea0;
+  --warning: #f6b66f;
+  --danger: #ffb3b0;
+  --shadow: 0 12px 32px rgba(3, 17, 18, .32);
+  --forest-wash:
+    radial-gradient(circle at 12% 22%, rgba(230,245,163,.80) 0, rgba(230,245,163,.16) 3px, transparent 18px),
+    radial-gradient(circle at 76% 15%, rgba(230,245,163,.70) 0, rgba(230,245,163,.12) 3px, transparent 16px),
+    radial-gradient(circle at 88% 42%, rgba(230,245,163,.65) 0, rgba(230,245,163,.10) 3px, transparent 14px),
+    radial-gradient(circle at 32% 72%, rgba(230,245,163,.60) 0, rgba(230,245,163,.10) 3px, transparent 14px),
+    radial-gradient(ellipse at 50% 110%, rgba(243,160,77,.38), transparent 52%),
+    radial-gradient(ellipse at 92% 88%, rgba(131,43,61,.45), transparent 48%),
+    radial-gradient(ellipse at 8% 12%, rgba(89,143,143,.40), transparent 55%),
+    linear-gradient(160deg, #123333 0%, #0b2323 55%, #081b1d 100%);
+  color-scheme: dark;
+  accent-color: var(--accent);
+}
+html:root[data-skin="forest-campfire"][data-theme="light"] {
+  --forest-panel: rgba(235, 242, 235, .78);
+  --forest-panel-strong: rgba(239, 244, 237, .88);
+  --forest-line: rgba(35, 80, 77, .25);
+  --forest-crimson: #823447;
+  --forest-crimson-text: #fff7eb;
+  --forest-firefly: #b46b1d;
+  --user-bubble: #823447;
+  --bg-hover: #d5e3dc;
+  --bg-active: #ecd6d5;
+  --code-bg: #e1eae4;
+  --text-dim: #385451;
+  --chip-bg: #efdada;
+  --bot-hover: rgba(35,80,77,.09);
+  --bot-active: #ecd3d3;
+  --success: #246342;
+  --warning: #8d470c;
+  --danger: #9d2535;
+  --shadow: 0 10px 28px rgba(25, 60, 57, .15);
+  --forest-wash:
+    radial-gradient(ellipse at 50% 110%, rgba(242,166,94,.40), transparent 52%),
+    radial-gradient(ellipse at 92% 88%, rgba(153,66,83,.20), transparent 48%),
+    radial-gradient(ellipse at 8% 12%, rgba(106,159,154,.40), transparent 55%),
+    linear-gradient(160deg, #c9ded8 0%, #dce7e1 55%, #c6d9d3 100%);
+  color-scheme: light;
+}
+html:root[data-skin="forest-campfire"] body { color: var(--text); }
+html:root[data-skin="forest-campfire"]:not([data-bg]) :is(.workspace-root, .main-area) {
+  background: var(--forest-wash) !important;
+  background-attachment: fixed !important;
+}
+html:root[data-skin="forest-campfire"]:not([data-bg]) .main-area { background: transparent !important; }
+
+/* Cover background, with smoothing for small uploaded images. */
+html:root[data-skin="forest-campfire"][data-bg] .main-area::before,
+html:root[data-skin="forest-campfire"][data-bg="app"] body::before {
+  inset: calc(-12px - var(--app-bg-blur, 0px) * 3);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: auto;
+  filter: blur(var(--app-bg-blur, 0px));
+  transform: scale(1.02);
+}
+html:root[data-skin="forest-campfire"][data-bg][data-forest-lowres] .main-area::before,
+html:root[data-skin="forest-campfire"][data-bg="app"][data-forest-lowres] body::before {
+  filter: blur(calc(var(--app-bg-blur, 0px) + 2.5px));
+  transform: scale(1.045);
+}
+html:root[data-skin="forest-campfire"][data-bg] .main-area::after,
+html:root[data-skin="forest-campfire"][data-bg="app"] body::after {
+  background:
+    radial-gradient(circle at 14% 24%, rgba(230,245,163,.65) 0 1px, rgba(230,245,163,.18) 3px, transparent 20px),
+    radial-gradient(circle at 84% 19%, rgba(230,245,163,.60) 0 1px, rgba(230,245,163,.15) 3px, transparent 18px),
+    radial-gradient(circle at 91% 64%, rgba(230,245,163,.55) 0 1px, rgba(230,245,163,.14) 3px, transparent 16px),
+    radial-gradient(ellipse at 65% 100%, rgba(240,143,61,.30), transparent 48%),
+    linear-gradient(180deg, rgba(5,22,23,.92) 0%, rgba(6,28,29,.60) 38%, rgba(6,27,28,.72) 68%, rgba(4,18,20,1) 100%);
+}
+html:root[data-skin="forest-campfire"][data-theme="light"][data-bg] .main-area::after,
+html:root[data-skin="forest-campfire"][data-theme="light"][data-bg="app"] body::after {
+  background: linear-gradient(180deg, rgba(218,232,225,.90) 0%, rgba(226,237,229,.78) 45%, rgba(211,226,219,1) 100%);
+  opacity: min(1, calc(var(--app-bg-overlay, .32) + .40));
+}
+html:root[data-skin="forest-campfire"][data-bg="chat"] :is(.workspace-root) {
+  background: var(--forest-wash) !important;
+}
+html:root[data-skin="forest-campfire"][data-bg="chat"] :is(.main-area) { background-color: transparent !important; }
+html:root[data-skin="forest-campfire"] :is(.messages-container, .composer-wrap, .topbar, .ws-groups, .group-messages) {
+  background: transparent !important;
+}
+html:root[data-skin="forest-campfire"] .main-area { --chat-fade-bg: transparent; }
+
+/* Chrome and sidebar */
+html:root[data-skin="forest-campfire"] :is(.sidebar, .workspace-root .sidebar) {
+  background: var(--forest-panel) !important;
+  color: var(--text);
+  border-right: 1px solid var(--forest-line) !important;
+  -webkit-backdrop-filter: blur(var(--forest-glass)) saturate(125%);
+  backdrop-filter: blur(var(--forest-glass)) saturate(125%);
+  --bot-text: var(--text);
+  --bot-muted: var(--text-muted);
+  --bot-add-bg: var(--bg-card);
+  --bot-active: var(--bg-active);
+  --bot-hover: color-mix(in srgb, var(--text) 10%, transparent);
+}
+html:root[data-skin="forest-campfire"] :is(.app-header, .status-bar) {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text);
+  border-color: var(--forest-line) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+html:root[data-skin="forest-campfire"] :is(.topbar, .sidebar-header, .sidebar-footer, .bot-sidebar-section) { border-color: var(--forest-line) !important; }
+html:root[data-skin="forest-campfire"] .sidebar { --avatar-badge-ring: var(--bg-elevated); }
+html:root[data-skin="forest-campfire"] .sidebar .blob-primary-badge { --avatar-badge-ring: var(--bg-elevated); }
+html:root[data-skin="forest-campfire"] .brand-logo {
+  background: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+html:root[data-skin="forest-campfire"] .sidebar :is(.main-nav-item, .main-nav-heading, .conv-item, .conv-title, .bot-row, .bot-item) { color: var(--text); }
+html:root[data-skin="forest-campfire"] :is(.bot-row.active, .main-nav-item.active, .conv-item.active, .bot-item.active, .settings-hub-item.active, .settings-nav-item.active, .slash-item.active, .skin-command-item.active, .bot-header-row.current, .ws-tabs .active, .group-list-item.active, .slash-chip) {
+  background: var(--forest-crimson) !important;
+  color: var(--forest-crimson-text) !important;
+  border-color: color-mix(in srgb, #e7b4a8 25%, transparent);
+  border-radius: 9px;
+}
+html:root[data-skin="forest-campfire"] :is(.bot-row, .main-nav-item, .conv-item, .bot-item, .settings-hub-item, .settings-nav-item, .group-list-item).active :is(span, small, div, svg) {
+  color: var(--forest-crimson-text);
+}
+html:root[data-skin="forest-campfire"] .sidebar :is(.main-nav-item:hover, .bot-row:hover):not(.active) { background: color-mix(in srgb, var(--text) 10%, transparent); }
+
+/* Frosted content panels */
+html:root[data-skin="forest-campfire"] :is(.msg-bubble, .card, .tool-card, .hive-board, .todo-list-card, .file-changes-card, .coding-agent-card, .pet-card, .pet-progress-card, .settings-group-card, .bot-header-pill, .chat-floating-nav .bot-header-pill) {
+  background: var(--forest-panel) !important;
+  color: var(--text) !important;
+  border-color: var(--forest-line) !important;
+  -webkit-backdrop-filter: blur(var(--forest-glass)) saturate(120%);
+  backdrop-filter: blur(var(--forest-glass)) saturate(120%);
+  box-shadow: 0 6px 22px rgba(3,17,18,.12), inset 0 1px 0 rgba(255,255,255,.05);
+}
+html:root[data-skin="forest-campfire"] :is(.msg-row.user, .group-message.user) .msg-bubble {
+  background: color-mix(in srgb, var(--forest-crimson) 90%, transparent) !important;
+  color: var(--forest-crimson-text) !important;
+  border-color: rgba(241,183,171,.25) !important;
+}
+html:root[data-skin="forest-campfire"] :is(.msg-row.user, .group-message.user) .msg-bubble :is(p, li, span, strong, em, h1, h2, h3, a, blockquote) { color: inherit !important; }
+html:root[data-skin="forest-campfire"] :is(.msg-row.user, .group-message.user) .msg-bubble code {
+  background: rgba(30,8,16,.38) !important;
+  color: #fff3e4 !important;
+}
+html:root[data-skin="forest-campfire"] .msg-meta {
+  color: var(--text);
+  background: var(--forest-panel-strong);
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+html:root[data-skin="forest-campfire"] .msg-row.user .msg-meta { margin-left: auto; }
+html:root[data-skin="forest-campfire"] :is(.hero-title, .hero-subtitle) {
+  color: var(--text) !important;
+  background: var(--forest-panel-strong);
+  border-radius: 10px;
+  padding: 6px 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+html:root[data-skin="forest-campfire"] .composer-box {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 30%, transparent) !important;
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: blur(16px) saturate(120%);
+  box-shadow: var(--shadow);
+}
+html:root[data-skin="forest-campfire"] .composer-box:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 0 20px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+html:root[data-skin="forest-campfire"] .composer-textarea {
+  background: transparent !important;
+  color: var(--text) !important;
+}
+html:root[data-skin="forest-campfire"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]), select:not(.composer-model), textarea:not(.composer-textarea)) {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text) !important;
+  border-color: var(--border-strong);
+}
+html:root[data-skin="forest-campfire"] option { background: var(--bg-elevated); color: var(--text); }
+html:root[data-skin="forest-campfire"] :is(input, textarea)::placeholder { color: var(--text-muted) !important; opacity: 1; }
+html:root[data-skin="forest-campfire"] :is(input, textarea):is(:focus) { border-color: var(--accent); }
+html:root[data-skin="forest-campfire"] :is(input[type="range"], input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
+html:root[data-skin="forest-campfire"] :focus-visible { outline-color: var(--accent); }
+
+/* Code */
+html:root[data-skin="forest-campfire"] pre,
+html:root[data-skin="forest-campfire"] .markdown-body pre,
+html:root[data-skin="forest-campfire"] :is(.tool-pre, .file-diff-code, .approval-diff-preview, .coding-agent-log) {
+  background: #071b1c !important;
+  color: #f7efdd !important;
+  border: 1px solid var(--forest-line);
+  border-radius: 10px;
+}
+html:root[data-skin="forest-campfire"] pre code { background: transparent !important; color: inherit; }
+html:root[data-skin="forest-campfire"] code:not(pre code) { background: var(--code-bg); color: var(--text); }
+html:root[data-skin="forest-campfire"][data-theme="light"] .markdown-body pre,
+html:root[data-skin="forest-campfire"][data-theme="light"] .markdown-body pre code { color: #f7efdd !important; }
+html:root[data-skin="forest-campfire"] pre .hljs-comment { color: #b5c7bd; }
+html:root[data-skin="forest-campfire"] pre :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in) { color: #ffc18a; }
+html:root[data-skin="forest-campfire"] pre :is(.hljs-string, .hljs-attr) { color: #dceda5; }
+html:root[data-skin="forest-campfire"] pre :is(.hljs-number, .hljs-literal, .hljs-title) { color: #a8e0dc; }
+html:root[data-skin="forest-campfire"] .markdown-body :is(a) { color: var(--accent); }
+html:root[data-skin="forest-campfire"] .markdown-body blockquote { border-left-color: var(--accent); color: var(--text-muted); }
+html:root[data-skin="forest-campfire"] .markdown-body :is(th, td) { border-color: var(--forest-line); }
+
+/* Settings */
+html:root[data-skin="forest-campfire"] .settings-modal-backdrop { background: rgba(3,16,17,.30); }
+html:root[data-skin="forest-campfire"] .settings-modal {
+  background: rgba(11, 36, 37, .68) !important;
+  color: var(--text);
+  border: 1px solid var(--forest-line);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: blur(18px) saturate(120%);
+}
+html:root[data-skin="forest-campfire"][data-theme="light"] .settings-modal { background: rgba(222, 233, 226, .76) !important; }
+html:root[data-skin="forest-campfire"] :is(.settings-modal .settings-hub, .settings-modal .settings-hub-content, .settings-modal .settings-content, .settings-modal .settings-cards, .settings-modal .settings-inner, .settings-modal .settings-layout) { background: transparent !important; }
+html:root[data-skin="forest-campfire"] :is(.settings-hub-nav, .settings-nav) { background: rgba(8, 28, 30, .30); border-color: var(--forest-line); }
+html:root[data-skin="forest-campfire"][data-theme="light"] :is(.settings-hub-nav, .settings-nav) { background: rgba(255,255,255,.25); }
+html:root[data-skin="forest-campfire"] :is(.settings-card, .ap-section, .pet-settings .settings-card) {
+  background: var(--forest-panel) !important;
+  color: var(--text);
+  border-color: var(--forest-line) !important;
+}
+html:root[data-skin="forest-campfire"] .ap-skin-card {
+  background: color-mix(in srgb, var(--bg-elevated) 55%, transparent) !important;
+  color: var(--text);
+  border-color: var(--forest-line);
+}
+html:root[data-skin="forest-campfire"] :is(.ap-skin-card.active, .pet-card.selected) {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 16px color-mix(in srgb, var(--forest-firefly) 22%, transparent) !important;
+}
+html:root[data-skin="forest-campfire"] :is(.ap-row, .settings-row) { border-color: var(--forest-line); }
+html:root[data-skin="forest-campfire"] :is(.ap-row-label small, .ap-hint, .ap-skin-desc, .settings-hub-group-title, .panel-header p, .composer-model, .composer-mode) { color: var(--text-muted); }
+html:root[data-skin="forest-campfire"] .ap-seg { background: var(--forest-panel-strong); }
+html:root[data-skin="forest-campfire"] .settings-layout.embedded .settings-content::-webkit-scrollbar-track { background: transparent; }
+html:root[data-skin="forest-campfire"] .ap-editor, html:root[data-skin="forest-campfire"] .ap-editor-form { background: var(--bg-elevated); color: var(--text); }
+
+/* Buttons and popovers */
+html:root[data-skin="forest-campfire"] :is(.btn:not(.btn-primary):not(.btn-danger), .btn-xs, .plan-toggle-btn) {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text) !important;
+  border-color: var(--forest-line) !important;
+}
+html:root[data-skin="forest-campfire"] :is(.btn:not(.btn-primary):not(.btn-danger), .btn-xs):hover:not(:disabled) { background: var(--bg-hover) !important; }
+html:root[data-skin="forest-campfire"] .btn-primary:not(.btn-danger) {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  font-weight: 600;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+html:root[data-skin="forest-campfire"] .btn-primary:not(.btn-danger):hover:not(:disabled) { background: var(--accent-hover) !important; }
+html:root[data-skin="forest-campfire"] .link-btn { color: var(--accent); }
+html:root[data-skin="forest-campfire"] :is(.slash-panel, .skin-command-menu, .composer-popover, .bot-header-dropdown, .pet-menu, .header-popover, .user-menu, .mention-menu, .conversation-context-menu, .bot-context-menu, .search-dialog) {
+  background: var(--bg-elevated) !important;
+  color: var(--text) !important;
+  border-color: var(--border-strong) !important;
+}
+html:root[data-skin="forest-campfire"] :is(.composer-popover, .bot-header-dropdown, .pet-menu, .user-menu, .conversation-context-menu, .bot-context-menu) button { color: var(--text); }
+html:root[data-skin="forest-campfire"] :is(.composer-popover button:hover, .model-option.selected, .pet-menu button:hover, .bot-header-row:hover, .bot-header-dropdown button:hover, .mention-menu-item.active, .mention-menu-item:hover) { background: var(--bg-hover) !important; color: var(--text); }
+html:root[data-skin="forest-campfire"] .bot-header-pill :is(svg, .bot-header-pill-chevron, .bot-header-count, .bot-header-desc) { color: var(--text); }
+html:root[data-skin="forest-campfire"] .pet-settings :is(.pet-settings-hint, .pet-settings-row-hint) { color: var(--text-muted); }
+html:root[data-skin="forest-campfire"] .desktop-pet .pet-bubble.pet-chat-bubble { background: var(--forest-panel-strong) !important; color: var(--text) !important; }
+
+/* Hive, tasks and generated-file panels */
+html:root[data-skin="forest-campfire"] .group-list {
+  background: var(--forest-panel) !important;
+  border-radius: 12px;
+  padding: 8px;
+  border: 1px solid var(--forest-line);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+html:root[data-skin="forest-campfire"] .hive-task-card {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text) !important;
+  border-color: var(--forest-line) !important;
+}
+html:root[data-skin="forest-campfire"] :is(.hive-settings-bar, .file-changes-body) {
+  background: color-mix(in srgb, var(--bg-elevated) 65%, transparent) !important;
+  color: var(--text);
+  border-color: var(--forest-line);
+}
+html:root[data-skin="forest-campfire"] :is(.hive-task-desc, .todo-list-progress, .file-diff-summary, .mention-menu-head, .mention-menu-path) { color: var(--text-muted); }
+html:root[data-skin="forest-campfire"] :is(.hive-status.queued, .todo-item.status-cancelled) { background: var(--bg-hover); color: var(--text-muted); }
+html:root[data-skin="forest-campfire"] .hive-status.running { background: var(--accent); color: var(--accent-contrast); }
+html:root[data-skin="forest-campfire"] .hive-status.done {
+  background: #dcefb0; color: #17372a;
+  box-shadow: 0 0 9px rgba(220,239,176,.40);
+}
+html:root[data-skin="forest-campfire"] .hive-status.failed { background: #782f40; color: #fff3e4; }
+html:root[data-skin="forest-campfire"] .hive-queen-tag { background: var(--forest-crimson); color: var(--forest-crimson-text); }
+html:root[data-skin="forest-campfire"] :is(.mention-chip, .mention-menu-tag) { background: var(--bg-hover); color: var(--text); }
+html:root[data-skin="forest-campfire"] :is(.queue-chip, .plan-action-card, .plan-toggle-btn.active) {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text) !important;
+  border-color: var(--forest-line);
+}
+html:root[data-skin="forest-campfire"] .plan-badge { background: var(--forest-crimson); color: var(--forest-crimson-text); }
+html:root[data-skin="forest-campfire"] .file-changes-undone { color: var(--success); }
+html:root[data-skin="forest-campfire"] * { scrollbar-color: color-mix(in srgb, var(--text) 30%, transparent) transparent; }
+html:root[data-skin="forest-campfire"] ::selection { background: #782f40; color: #fff3e4; }
+
+/* Background slot and upload prompt */
+html:root .forest-bg-slot {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px; margin: 12px 0;
+  border: 1px dashed var(--accent, #f3a04d);
+  border-radius: 12px;
+  background: var(--forest-panel-strong, var(--bg-elevated));
+  color: var(--text);
+}
+.forest-bg-slot > img, .forest-bg-empty { width: 112px; height: 58px; flex: 0 0 auto; object-fit: cover; border-radius: 8px; }
+.forest-bg-empty { background: var(--forest-wash, var(--bg)); border: 1px solid var(--border); }
+.forest-bg-slot-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.forest-bg-slot-text small { color: var(--text-muted); font-size: 12px; }
+div.forest-bg-backdrop[data-layer-top][popover] {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none; margin: 0; padding: 16px;
+  box-sizing: border-box; border: 0;
+  display: none;
+  align-items: center; justify-content: center;
+  background: rgba(3,16,17,.45);
+}
+div.forest-bg-backdrop[data-layer-top][popover]:popover-open { display: flex; }
+div.forest-bg-backdrop:not([popover]) {
+  position: fixed; inset: 0; z-index: 1001;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(3,16,17,.45);
+}
+div.forest-bg-dialog {
+  box-sizing: border-box;
+  position: relative; margin: auto;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--forest-line, var(--border));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.forest-bg-dialog-inner { padding: 22px; }
+.forest-bg-dialog h2 { margin: 0 0 8px; font-size: 19px; color: var(--text); }
+.forest-bg-dialog h3 { margin: 16px 0 8px; font-size: 13px; }
+.forest-bg-dialog p { margin: 0 0 16px; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.forest-bg-current { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-bottom: 16px; }
+.forest-bg-upload { width: 100%; padding: 11px 14px; border-style: solid; }
+.forest-bg-hint { display: block; margin-top: 8px; color: var(--text-muted); font-size: 12px; text-align: center; }
+.forest-bg-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 160px; overflow: auto; }
+.forest-bg-choices button { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: transparent; cursor: pointer; }
+.forest-bg-choices button.active { border-color: var(--accent); }
+.forest-bg-choices img { display: block; width: 100%; height: 64px; object-fit: cover; }
+.forest-bg-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.forest-bg-error { margin-top: 10px; color: var(--danger); font-size: 13px; }
+
+/* Keep workspace headings readable directly above the artwork. */
+html:root[data-skin="forest-campfire"] .main-area > * .panel-header,
+html:root[data-skin="forest-campfire"] .main-area .panel-header {
+  background: var(--forest-panel-strong) !important;
+  color: var(--text);
+  border: 1px solid var(--forest-line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+html:root[data-skin="forest-campfire"] .main-area .panel-header h2 { color: var(--text) !important; }
+html:root[data-skin="forest-campfire"] .main-area .group-chat.card { background: color-mix(in srgb, var(--bg-elevated) 48%, transparent) !important; }
+html:root[data-skin="forest-campfire"] .group-message > .group-message-content > .ws-muted {
+  width: fit-content;
+  color: var(--text);
+  background: var(--forest-panel-strong);
+  border-radius: 7px;
+  padding: 2px 7px;
+}
+html:root[data-skin="forest-campfire"] .desktop-pet .pet-bubble {
+  background: var(--bg-elevated) !important;
+  color: var(--text) !important;
+  border-color: var(--border-strong) !important;
+}
+html:root[data-skin="forest-campfire"] .desktop-pet .pet-bubble::after {
+  background: var(--bg-elevated) !important;
+  border-color: var(--border-strong) !important;
+}

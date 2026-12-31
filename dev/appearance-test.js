@@ -47,7 +47,7 @@ try {
 
   let a = (await api("/appearance")).data;
   assert.equal(a.appearance.skin, "default");
-  assert.deepEqual(a.skins.filter((s) => s.builtin).map((s) => s.id), ["default", "classic", "mono", "slate", "warm", "lavender"]);
+  assert.deepEqual(a.skins.filter((s) => s.builtin).map((s) => s.id), ["default", "classic", "mono", "slate", "warm", "lavender", "forest-campfire"]);
   const lavender = a.skins.find((s) => s.id === "lavender");
   assert.equal(lavender.name, "淡紫 Interface");
   assert.equal(lavender.light.accent, "#5756b1");

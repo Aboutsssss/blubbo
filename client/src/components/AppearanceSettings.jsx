@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ForestBackgroundSlot } from "./ForestBackgroundPrompt.jsx";
 import { applyAppearance, getAppearanceState, subscribeAppearance, updateAppearance, loadAppearance, resolveMode, ACCENT_PRESETS, contrastText } from "../appearance.js";
 
 const MODES = [["auto", "自动"], ["light", "浅色"], ["dark", "深色"]];
@@ -22,7 +23,7 @@ function bgThumb(bg) {
 }
 
 function SkinPreview({ skin, mode }) {
-  const m = mode === "auto" ? resolveMode("auto") : mode;
+  const m = skin.defaultMode || (mode === "auto" ? resolveMode("auto") : mode);
   const p = skin[m] || skin[m === "dark" ? "light" : "dark"];
   const fallback = m === "dark"
     ? { accent: "#e5e5e5", background: "#171717", surface: "#242424", elevated: "#1c1c1c", text: "#f2f2f2", border: "#333333" }
@@ -251,6 +252,7 @@ export default function AppearanceSettings() {
         </div>
       </div>
       <p className="ap-hint">皮肤保存在 data/skins/，支持 JSON 和 YAML（兼容 Hermes 皮肤文件的颜色字段）。在输入框输入 <code>/skin</code> 也可以切换。</p>
+      <ForestBackgroundSlot />
       <div className="ap-skin-grid">
         {skins.map((skin) => <div key={skin.id} className={"ap-skin-card" + (a.skin === skin.id ? " active" : "")} data-skin-id={skin.id}>
           <SkinPreview skin={skin} mode={a.mode} />
